@@ -1,0 +1,17 @@
+{
+  "name": "ezsync-rust-poc",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "0.2.17",
+    "sql.js": "1.12.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.15.21",
+    "@types/sql.js": "1.4.9",
+    "typescript": "5.8.3"
+  }
+}

@@ -1,0 +1,67 @@
+[server] listening on http://localhost:8787
+
+== Native app adds a todo offline, then syncs
+[native]   1      open  Buy milk
+[native]   pending writes: 1
+[server] push from 69d4e90f: 1 applied
+[native] synced: pulled 0, pushed 1, conflicts 0
+[native]   1      open  Buy milk
+[native]   pending writes: 0
+
+== Browser (SQLite) syncs, adds one, completes the first
+[web/sqlite] synced: pulled 1, pushed 0, conflicts 0
+[web/sqlite]   1      open  Buy milk
+[web/sqlite]   pending writes: 0
+[web/sqlite]   1      open  Buy milk
+[web/sqlite]   2      open  Walk the dog
+[web/sqlite]   pending writes: 1
+[web/sqlite]   1      done  Buy milk
+[web/sqlite]   2      open  Walk the dog
+[web/sqlite]   pending writes: 2
+[server] push from 989f964d: 2 applied
+[web/sqlite] synced: pulled 0, pushed 2, conflicts 0
+[web/sqlite]   1      done  Buy milk
+[web/sqlite]   2      open  Walk the dog
+[web/sqlite]   pending writes: 0
+
+== Browser (Postgres) catches up from scratch
+[web/postgres] synced: pulled 2, pushed 0, conflicts 0
+[web/postgres]   1      done  Buy milk
+[web/postgres]   2      open  Walk the dog
+[web/postgres]   pending writes: 0
+
+== Conflict: native renames todo 2 while Postgres completes it, both offline
+[native] synced: pulled 2, pushed 0, conflicts 0
+[native]   1      done  Buy milk
+[native]   2      open  Walk the dog
+[native]   pending writes: 0
+[native]   1      done  Buy milk
+[native]   2      open  Walk the dog (long route)
+[native]   pending writes: 1
+[web/postgres]   1      done  Buy milk
+[web/postgres]   2      done  Walk the dog
+[web/postgres]   pending writes: 1
+[server] push from 69d4e90f: 1 applied
+[native] synced: pulled 0, pushed 1, conflicts 0
+[native]   1      done  Buy milk
+[native]   2      open  Walk the dog (long route)
+[native]   pending writes: 0
+[server] push from b1925c3a: 1 applied
+[web/postgres] synced: pulled 1, pushed 1, conflicts 1
+[web/postgres]   1      done  Buy milk
+[web/postgres]   2      done  Walk the dog (long route)
+[web/postgres]   pending writes: 0
+
+== Postgres deletes todo 1; everyone converges
+[web/postgres]   2      done  Walk the dog (long route)
+[web/postgres]   pending writes: 1
+[server] push from b1925c3a: 1 applied
+[web/postgres] synced: pulled 1, pushed 1, conflicts 0
+[web/postgres]   2      done  Walk the dog (long route)
+[web/postgres]   pending writes: 0
+[native] synced: pulled 2, pushed 0, conflicts 0
+[native]   2      done  Walk the dog (long route)
+[native]   pending writes: 0
+[web/sqlite] synced: pulled 2, pushed 0, conflicts 0
+[web/sqlite]   2      done  Walk the dog (long route)
+[web/sqlite]   pending writes: 0
