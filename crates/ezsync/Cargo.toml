@@ -1,0 +1,18 @@
+[package]
+name = "ezsync"
+description = "Local-first sync for native Rust apps: SQLite on the device, the EzSync server on the other end"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ezsync-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+rusqlite = { version = "0.32", features = ["bundled"] }
+ureq = { version = "2", default-features = false, features = ["json"] }
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+pollster = "0.4"
