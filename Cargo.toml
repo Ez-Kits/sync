@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/ezsync-protocol", "crates/ezsync-core", "crates/ezsync"]
+members = ["crates/ezsync-protocol", "crates/ezsync-core", "crates/ezsync", "crates/ezsync-wasm"]
 
 [workspace.package]
 version = "0.0.0"
