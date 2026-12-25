@@ -1,6 +1,7 @@
 packages:
   - packages/*
   - examples/*
+  - crates/ezsync-wasm
 
 catalog:
   "@cloudflare/vitest-plugin": 1.9.0

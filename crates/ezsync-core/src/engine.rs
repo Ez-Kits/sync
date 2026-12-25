@@ -232,10 +232,12 @@ struct Inner {
 #[derive(Clone)]
 pub struct Engine(Rc<Inner>);
 
-/// Acknowledges pushed events for a transport (see [`PushRequest::ack`]).
+/// Acknowledges pushed events for a transport (see [`PushRequest::ack`]). Clones share it, so
+/// a host can hand one to code that outlives the request.
+#[derive(Clone)]
 pub struct Acknowledger {
     inner: Rc<Inner>,
-    failed: RefCell<Option<HostError>>,
+    failed: Rc<RefCell<Option<HostError>>>,
 }
 
 impl Acknowledger {
@@ -804,7 +806,7 @@ impl Inner {
         let client_id = self.client_id().await?;
         let ack = Acknowledger {
             inner: self.clone(),
-            failed: RefCell::new(None),
+            failed: Rc::default(),
         };
         config
             .transport
