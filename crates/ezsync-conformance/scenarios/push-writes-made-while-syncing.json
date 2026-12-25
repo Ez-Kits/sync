@@ -1,0 +1,35 @@
+{
+  "name": "push-writes-made-while-syncing",
+  "description": "A write made after sync started is pushed once the outbox change is announced.",
+  "adr": [9],
+  "steps": [
+    "start",
+    {
+      "expect": {
+        "accepted": []
+      }
+    },
+    {
+      "write": {
+        "id": "e1",
+        "type": "create",
+        "recordId": "1",
+        "data": {
+          "title": "a"
+        }
+      }
+    },
+    {
+      "expect": {
+        "pending": ["e1"]
+      }
+    },
+    "sync",
+    {
+      "expect": {
+        "accepted": ["e1"],
+        "pending": []
+      }
+    }
+  ]
+}

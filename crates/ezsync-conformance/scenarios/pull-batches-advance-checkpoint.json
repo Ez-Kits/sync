@@ -1,0 +1,50 @@
+{
+  "name": "pull-batches-advance-checkpoint",
+  "description": "Each batch saves its own checkpoint; the latest one stays.",
+  "adr": [11],
+  "given": {
+    "checkpoint": "c0"
+  },
+  "steps": [
+    "start",
+    {
+      "pull": {
+        "changes": [
+          {
+            "type": "create",
+            "data": {
+              "id": 1,
+              "title": "r1"
+            }
+          }
+        ],
+        "checkpoint": "c1"
+      }
+    },
+    {
+      "pull": {
+        "changes": [
+          {
+            "type": "update",
+            "data": {
+              "id": 1,
+              "title": "r1b"
+            }
+          }
+        ],
+        "checkpoint": "c2"
+      }
+    },
+    {
+      "expect": {
+        "rows": {
+          "1": {
+            "id": 1,
+            "title": "r1b"
+          }
+        },
+        "checkpoint": "c2"
+      }
+    }
+  ]
+}

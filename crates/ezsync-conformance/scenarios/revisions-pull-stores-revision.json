@@ -1,0 +1,37 @@
+{
+  "name": "revisions-pull-stores-revision",
+  "description": "A pulled change to a clean record is applied and its revision stored.",
+  "adr": [20],
+  "revisioned": true,
+  "steps": [
+    "start",
+    {
+      "pull": {
+        "changes": [
+          {
+            "type": "create",
+            "data": {
+              "id": 1,
+              "title": "r"
+            },
+            "rev": 3
+          }
+        ],
+        "checkpoint": "c1"
+      }
+    },
+    {
+      "expect": {
+        "rows": {
+          "1": {
+            "id": 1,
+            "title": "r"
+          }
+        },
+        "revisions": {
+          "1": 3
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "name": "nothing-to-push",
+  "description": "Starting with an empty outbox pushes nothing.",
+  "adr": [9],
+  "steps": [
+    "start",
+    {
+      "expect": {
+        "accepted": [],
+        "pending": []
+      }
+    }
+  ]
+}

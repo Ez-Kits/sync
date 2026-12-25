@@ -1,0 +1,55 @@
+{
+  "name": "clean-record-takes-remote-change",
+  "description": "A remote change to a record whose writes were all pushed is applied.",
+  "adr": [12],
+  "given": {
+    "rows": {
+      "1": {
+        "id": 1,
+        "title": "a"
+      }
+    }
+  },
+  "steps": [
+    {
+      "write": {
+        "id": "e1",
+        "type": "update",
+        "recordId": "1",
+        "data": {
+          "title": "local"
+        }
+      }
+    },
+    "start",
+    {
+      "expect": {
+        "pending": []
+      }
+    },
+    {
+      "pull": {
+        "changes": [
+          {
+            "type": "update",
+            "data": {
+              "id": 1,
+              "title": "remote"
+            }
+          }
+        ],
+        "checkpoint": "c1"
+      }
+    },
+    {
+      "expect": {
+        "rows": {
+          "1": {
+            "id": 1,
+            "title": "remote"
+          }
+        }
+      }
+    }
+  ]
+}

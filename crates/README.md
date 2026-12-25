@@ -1,0 +1,32 @@
+# Rust crates
+
+EzSync's sync engine, rewritten in Rust so one implementation serves the browser (compiled to WebAssembly, behind the unchanged `@ez-kits/sync-client-core` API) and native apps (the `ezsync` crate). The design is in the architecture plan; `architecture.md` at the repo root holds the rules the engine implements.
+
+| Crate                | Role                                                                                                                                    |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `ezsync-core`        | The engine: every sync rule and the `ez_sync_*` tables, with no I/O of its own. `no_std` + `alloc`, so it compiles to small WebAssembly |
+| `ezsync-protocol`    | The Durable Object wire messages, matching `packages/sync-durable-object/src/protocol.ts`                                               |
+| `ezsync-wasm`        | wasm-bindgen glue, wrapped by `@ez-kits/sync-client-core`                                                                               |
+| `ezsync`             | The native crate: SQLite storage, the Durable Object transport, typed collections                                                       |
+| `ezsync-conformance` | Scenario files both the TypeScript and the Rust core must pass, and their Rust model                                                    |
+
+## Conformance suite
+
+`ezsync-conformance/scenarios/*.json` describe sync behaviour as steps and expected state: local writes, pulled batches, pushes against a scripted server, parking, revisions and conflicts. The format is documented on the types in `ezsync-conformance/src/lib.rs`.
+
+- The TypeScript core runs every scenario in `packages/client-core/tests/conformance.test.ts`, once per adapter scope (client-level and collection-level adapter).
+- The Rust core runs them from its own tests once its engine exists.
+
+Change a scenario only when the behaviour is meant to change, in the same PR as the change.
+
+## Checks
+
+```bash
+cargo fmt --all
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo llvm-cov -p ezsync-core --fail-under-lines 100 --fail-under-functions 100 --fail-under-regions 100
+./scripts/wasm-size.sh   # needs wasm32-unknown-unknown, wasm-bindgen-cli 0.2.100 and wasm-opt
+```
+
+CI runs all of them on every pull request and fails when the gzipped WASM core passes 120 KB; it warns past the 80 KB target.

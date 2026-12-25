@@ -1,0 +1,39 @@
+{
+  "name": "revisions-local-delete-keeps-revision",
+  "description": "A local delete keeps the record's revision, so the delete is pushed as the next revision.",
+  "adr": [20],
+  "revisioned": true,
+  "given": {
+    "rows": {
+      "1": {
+        "id": 1,
+        "title": "x"
+      }
+    },
+    "revisions": {
+      "1": 2
+    }
+  },
+  "steps": [
+    {
+      "write": {
+        "id": "e1",
+        "type": "delete",
+        "recordId": "1"
+      }
+    },
+    "start",
+    {
+      "expect": {
+        "accepted": ["e1"],
+        "acceptedRevs": {
+          "e1": 3
+        },
+        "revisions": {
+          "1": 3
+        },
+        "rows": {}
+      }
+    }
+  ]
+}

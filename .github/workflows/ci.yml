@@ -25,3 +25,23 @@ jobs:
       - run: vp run --filter './packages/*' build
       - run: vp check
       - run: vp test
+
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy, llvm-tools-preview
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-llvm-cov,wasm-bindgen@0.2.100
+      - run: npm install --global binaryen@123
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+      # Regions cover each side of every condition, so 100% regions is branch coverage too.
+      - run: cargo llvm-cov -p ezsync-core --fail-under-lines 100 --fail-under-functions 100 --fail-under-regions 100
+      - run: ./scripts/wasm-size.sh

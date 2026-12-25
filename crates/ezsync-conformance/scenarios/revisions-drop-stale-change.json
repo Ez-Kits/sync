@@ -1,0 +1,49 @@
+{
+  "name": "revisions-drop-stale-change",
+  "description": "A pulled change at or below the stored revision is dropped.",
+  "adr": [20],
+  "revisioned": true,
+  "given": {
+    "rows": {
+      "1": {
+        "id": 1,
+        "title": "now"
+      }
+    },
+    "revisions": {
+      "1": 4
+    }
+  },
+  "steps": [
+    "start",
+    {
+      "pull": {
+        "changes": [
+          {
+            "type": "update",
+            "data": {
+              "id": 1,
+              "title": "old"
+            },
+            "rev": 2
+          }
+        ],
+        "checkpoint": "c1"
+      }
+    },
+    {
+      "expect": {
+        "rows": {
+          "1": {
+            "id": 1,
+            "title": "now"
+          }
+        },
+        "revisions": {
+          "1": 4
+        },
+        "checkpoint": "c1"
+      }
+    }
+  ]
+}
