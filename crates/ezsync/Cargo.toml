@@ -15,10 +15,29 @@ rusqlite = { version = "0.32", features = ["bundled", "limits"] }
 serde = { workspace = true, features = ["std"] }
 serde_json.workspace = true
 tokio = { version = "1", features = ["rt", "time", "sync"] }
+tokio-tungstenite = { version = "0.30", optional = true }
+futures-util = { version = "0.3", default-features = false, features = [
+  "sink",
+  "std",
+], optional = true }
+
+[features]
+default = ["durable-object"]
+## The Durable Object transport, over a WebSocket (`ws://` URLs).
+durable-object = ["dep:tokio-tungstenite", "dep:futures-util", "tokio/net", "tokio/macros"]
+## `wss://` URLs, with rustls and the Mozilla root certificates.
+tls = ["durable-object", "tokio-tungstenite/rustls-tls-webpki-roots"]
 
 [dev-dependencies]
 ezsync-conformance.workspace = true
-tokio = { version = "1", features = ["rt", "time", "sync", "macros", "test-util"] }
+tokio = { version = "1", features = ["rt", "time", "sync", "macros", "test-util", "net"] }
+serde = { workspace = true, features = ["std"] }
+tokio-tungstenite = "0.30"
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 
 [lints]
 workspace = true
+
+[[example]]
+name = "durable_object"
+required-features = ["durable-object"]

@@ -33,12 +33,15 @@
     "test:types": "vp test run --typecheck.only",
     "test:coverage": "vp test run --coverage",
     "check": "vp check",
-    "prepublishOnly": "vp run build && node ../../scripts/copy-package-files.mjs"
+    "prepublishOnly": "vp run build && node ../../scripts/copy-package-files.mjs",
+    "test:native": "vp test run --config tests-native/vite.config.ts"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "catalog:",
     "@cloudflare/workers-types": "catalog:",
     "@ez-kits/sync-client-core": "workspace:^",
+    "@ez-kits/sync-client-storage-sqljs": "workspace:*",
+    "@types/node": "^25.5.0",
     "@typescript/native-preview": "catalog:",
     "drizzle-kit": "catalog:",
     "drizzle-orm": "catalog:",

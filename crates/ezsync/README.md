@@ -28,6 +28,21 @@ while let Ok(event) = events.recv().await {
 }
 ```
 
+## Durable Object
+
+With the default `durable-object` feature, a client syncs with an EzSync Durable Object (`@ez-kits/sync-durable-object/server`) over a WebSocket, as the browser client does:
+
+```rust
+let client = Client::builder()
+    .path("app.db")
+    .collection::<Todo>()
+    .durable_object(DurableObject::new("wss://app.example.com/sync", || current_token()))
+    .build()
+    .await?;
+```
+
+Enable the `tls` feature for `wss://` URLs. Pushes go over the open socket only; while it is closed they wait and are retried.
+
 The client is single-threaded: create and use it inside a `tokio::task::LocalSet`.
 
 Rows are stored as JSON documents in `ez_sync_rows`, next to the engine's `ez_sync_*` tables.

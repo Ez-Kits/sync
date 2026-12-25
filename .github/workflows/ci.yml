@@ -80,3 +80,7 @@ jobs:
       # The WASM engine on sql.js and PGlite: the conformance suite and transaction tests.
       - run: vp test
         working-directory: crates/ezsync-wasm
+      # A TypeScript and a native client syncing through the real Durable Object.
+      - run: vp run --filter './packages/*' build
+      - run: vp run test:native
+        working-directory: packages/sync-durable-object
