@@ -77,6 +77,8 @@ jobs:
       - run: cargo test --workspace
       # Regions cover each side of every condition, so 100% regions is branch coverage too.
       - run: cargo llvm-cov -p ezsync-core --fail-under-lines 100 --fail-under-functions 100 --fail-under-regions 100
+      # The published crates package and build on their own.
+      - run: cargo publish --dry-run --workspace
       # The WASM engine on sql.js and PGlite: the conformance suite and transaction tests.
       - run: vp test
         working-directory: crates/ezsync-wasm

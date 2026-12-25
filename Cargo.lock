@@ -112,7 +112,7 @@ dependencies = [
 
 [[package]]
 name = "ezsync"
-version = "0.0.0"
+version = "0.5.0"
 dependencies = [
  "ezsync-conformance",
  "ezsync-core",
@@ -128,7 +128,7 @@ dependencies = [
 
 [[package]]
 name = "ezsync-conformance"
-version = "0.0.0"
+version = "0.5.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -136,7 +136,7 @@ dependencies = [
 
 [[package]]
 name = "ezsync-core"
-version = "0.0.0"
+version = "0.5.0"
 dependencies = [
  "ezsync-conformance",
  "rusqlite",
@@ -147,7 +147,7 @@ dependencies = [
 
 [[package]]
 name = "ezsync-macros"
-version = "0.0.0"
+version = "0.5.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -156,7 +156,7 @@ dependencies = [
 
 [[package]]
 name = "ezsync-protocol"
-version = "0.0.0"
+version = "0.5.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -164,7 +164,7 @@ dependencies = [
 
 [[package]]
 name = "ezsync-wasm"
-version = "0.0.0"
+version = "0.5.0"
 dependencies = [
  "ezsync-core",
  "js-sys",
