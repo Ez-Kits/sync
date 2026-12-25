@@ -5,6 +5,8 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
+use crate::event::Event;
+
 /// The first retry delay of a queue's parked writes, in milliseconds.
 pub const FIRST_RETRY_MS: u32 = 5_000;
 /// The longest retry delay, in milliseconds.
@@ -12,7 +14,7 @@ pub const MAX_RETRY_MS: u32 = 60_000;
 
 /// A write the provider refused on its own: it stays in the outbox, left out of pushes with
 /// every later write of its record.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Parked {
     /// The outbox event id.
     pub event_id: String,
@@ -20,6 +22,8 @@ pub struct Parked {
     pub queue: String,
     /// Its record (a record key string).
     pub record: String,
+    /// The event as pushed, for the app's report and a discard.
+    pub event: Event,
 }
 
 /// Every parked write, in the order parked, with each queue's retry state. Kept in memory: a
@@ -157,17 +161,20 @@ impl ParkedWrites {
     }
 
     /// The write to probe a retry with, among the queue's parked `ids` in outbox order: the one
-    /// after the previous retry's probe, wrapping around, starting with the oldest. It is
-    /// recorded as the probe. `None` when `ids` is empty.
-    pub fn next_probe<'a>(&mut self, queue: &str, ids: &[&'a str]) -> Option<&'a str> {
-        let retry = self.retry(queue);
-        let previous = retry
-            .last_probe
-            .as_deref()
-            .and_then(|last| ids.iter().position(|id| *id == last));
-        let probe = *ids.get(previous.map_or(0, |index| (index + 1) % ids.len()))?;
-        retry.last_probe = Some(probe.into());
-        Some(probe)
+    /// after the previous retry's probe ([`ParkedWrites::set_probe`]), wrapping around,
+    /// starting with the oldest. `None` when `ids` is empty.
+    pub fn probe<'a>(&self, queue: &str, ids: &[&'a str]) -> Option<&'a str> {
+        let last = self
+            .retry_state(queue)
+            .and_then(|retry| retry.last_probe.as_deref());
+        let previous = last.and_then(|last| ids.iter().position(|id| *id == last));
+        ids.get(previous.map_or(0, |index| (index + 1) % ids.len()))
+            .copied()
+    }
+
+    /// Record the probe a retry pushed, once pushed: a failed push retries the same one.
+    pub fn set_probe(&mut self, queue: &str, event_id: &str) {
+        self.retry(queue).last_probe = Some(event_id.into());
     }
 
     /// The queue has nothing parked any more: its next refusal starts a fresh backoff.
@@ -203,6 +210,15 @@ mod tests {
             event_id: event_id.into(),
             queue: queue.into(),
             record: record.into(),
+            event: Event::new("todos", crate::event::Op::Delete(crate::value::Value::Null)),
+        }
+    }
+
+    impl ParkedWrites {
+        fn next_probe<'a>(&mut self, queue: &str, ids: &[&'a str]) -> Option<&'a str> {
+            let probe = self.probe(queue, ids)?;
+            self.set_probe(queue, probe);
+            Some(probe)
         }
     }
 

@@ -9,6 +9,7 @@
 
 extern crate alloc;
 
+pub mod engine;
 pub mod event;
 pub mod host;
 pub mod json;
