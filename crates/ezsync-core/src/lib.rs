@@ -9,6 +9,21 @@
 
 extern crate alloc;
 
+pub mod event;
+pub mod json;
+pub mod key;
+pub mod pending;
+pub mod policy;
+pub mod pull_state;
+pub mod push;
+pub mod reconcile;
+pub mod value;
+
+pub use event::{Event, Op};
+pub use key::{KeyConfig, KeyError, PrimaryKey, RecordKey};
+pub use reconcile::Decision;
+pub use value::{Map, Value};
+
 /// Version of the `ez_sync_*` tables the engine reads and writes. It matches the schema the
 /// TypeScript adapters create, so a database written by them opens unchanged.
 pub const SCHEMA_VERSION: u32 = 6;

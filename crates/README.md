@@ -10,6 +10,19 @@ EzSync's sync engine, rewritten in Rust so one implementation serves the browser
 | `ezsync`             | The native crate: SQLite storage, the Durable Object transport, typed collections                                                       |
 | `ezsync-conformance` | Scenario files both the TypeScript and the Rust core must pass, and their Rust model                                                    |
 
+## Core modules
+
+| Module          | What it holds                                                                                                               |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `value`, `json` | Rows and event data as JSON values with JavaScript number semantics, written exactly as `JSON.stringify` writes them        |
+| `key`           | Primary keys (single and composite), record ids and their errors, matching the TypeScript client's messages                 |
+| `event`         | Change events: create, update and delete, with their revision and outbox id                                                 |
+| `reconcile`     | ADR-12, 13 and 20 as pure decisions: stale, echo or conflict, the conflict plan, replaying local writes, revision numbering |
+| `push`          | Parked writes (ADR-10): holding a record behind its parked write, retry backoff, probe rotation, batch halving              |
+| `pull_state`    | Each collection's pull state, as `SyncClient.pullState` reports it                                                          |
+| `pending`       | The pending write counts of `getPendingWrites`                                                                              |
+| `policy`        | The built-in conflict policies for native apps                                                                              |
+
 ## Conformance suite
 
 `ezsync-conformance/scenarios/*.json` describe sync behaviour as steps and expected state: local writes, pulled batches, pushes against a scripted server, parking, revisions and conflicts. The format is documented on the types in `ezsync-conformance/src/lib.rs`.
