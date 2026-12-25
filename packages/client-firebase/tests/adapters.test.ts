@@ -179,12 +179,7 @@ vi.mock("firebase/database", () => {
   }
 });
 
-import {
-  ChangeBus,
-  GlobalSyncHandler,
-  PushConflictError,
-  PushRejectedError,
-} from "@ez-kits/sync-client-core";
+import { PushConflictError, PushRejectedError } from "@ez-kits/sync-client-core";
 import { createFirestoreCollectionSyncAdapter, createFirestoreSyncAdapter } from "../src/firestore";
 import { defineFirestoreCollectionSyncAdapterConfig } from "../src/firestore/define-collection-sync-adapter-config";
 import {
@@ -193,6 +188,7 @@ import {
 } from "../src/realtime-db";
 import { defineRealtimeDBCollectionSyncAdapterConfig } from "../src/realtime-db/define-collection-sync-adapter-config";
 import { collectionNameFromPath } from "../src/shared/collection-name";
+import { createTodosClient } from "./helpers/sync-client";
 
 const collection = { name: "todos", primaryField: "id", adapterConfig: {} };
 const docSnapshot = (id: string, value: unknown) => ({
@@ -1176,77 +1172,29 @@ test("Realtime Database push rejections from rules and SDK validation are perman
 });
 
 test("one write refused by Firestore rules is parked without blocking its batch or later writes", async () => {
-  const outbox = new Map<string, any>();
-  const store = {
-    initialize: async () => {},
-    appendEvents: async (events: any[]) => {
-      for (const event of events) outbox.set(event.id, event);
-    },
-    hasAppliedEvent: async () => false,
-    getPendingEvents: async (scope?: any) =>
-      [...outbox.values()].filter(
-        (event) =>
-          typeof scope !== "object" ||
-          (event.collection === scope.collection && event.recordId === scope.recordId),
-      ),
-    deleteEvents: async (ids: string[]) => {
-      for (const id of ids) outbox.delete(id);
-    },
-    getCheckpoint: async () => undefined,
-    saveCheckpoint: async () => {},
-    // No remote event is skipped: nothing is pulled.
-    getSkippedRemoteEvents: async () => [],
-    getRevision: async () => undefined,
-    upsertRevision: async () => {},
-    removeRevisions: async () => {},
-    upsertSkippedRemoteEvent: async () => {},
-    removeSkippedRemoteEvents: async () => {},
-  };
-  const db: any = {
-    transaction: async (fn: any) => fn(db, { operations: db, native: undefined }),
-  };
-  // 600 offline creates: two Firestore batches, the first holding the refused document.
-  const ids = Array.from({ length: 600 }, (_, i) => (i === 250 ? "denied" : String(i)));
-  for (const [i, id] of ids.entries()) {
-    await store.appendEvents([
-      {
-        id: `e${i}`,
-        type: "create",
-        collection: "todos",
-        recordId: id,
-        data: { id },
-        createdAt: i,
-      },
-    ]);
-  }
   sdk.deniedDocument = "denied";
   const onPushRejected = vi.fn();
-  const handler = new GlobalSyncHandler({
-    collections: [{ name: "todos", primaryField: "id", adapterConfig: {} }],
-    syncAdapter: firestoreTodos(),
-    db,
-    changeBus: new ChangeBus<any>(),
-    checkpointStorage: { getCheckpoint: async () => undefined, saveCheckpoint: async () => {} },
-    localChangeStore: store,
-    onPushRejected,
-  } as never);
-  handler.start();
-  await vi.waitFor(() => expect(outbox.size).toBe(1));
+  const device = createTodosClient({ syncAdapter: firestoreTodos(), onPushRejected });
+  // 600 offline creates: two Firestore batches, the first holding the refused document.
+  const ids = Array.from({ length: 600 }, (_, i) => (i === 250 ? "denied" : String(i)));
+  await device.client.collections.todos.insertMany(ids.map((id) => ({ id })));
+  device.client.startSync();
+  await vi.waitFor(() => expect(onPushRejected).toHaveBeenCalledOnce());
+  await vi.waitFor(() => expect(device.pending()).toBe(1));
 
-  expect(onPushRejected).toHaveBeenCalledOnce();
   const [rejection] = onPushRejected.mock.calls[0]!;
   expect(rejection).toMatchObject({
-    event: { type: "create", data: { id: "denied" }, eventId: "e250" },
+    event: { type: "create", data: { id: "denied" } },
     error: { permanent: true, cause: { code: "permission-denied" } },
   });
   // Parked, not lost: the refused write stays.
-  expect([...outbox.keys()]).toEqual(["e250"]);
+  expect(await device.client.getPendingWrites()).toMatchObject({ total: 1, rejected: 1 });
   // Every other document is committed exactly once, in outbox order.
   expect(sdk.firestoreCommitted).toEqual(ids.filter((id) => id !== "denied"));
 
   await rejection.discard();
-  expect(outbox.size).toBe(0);
-  handler.stop();
+  await vi.waitFor(() => expect(device.pending()).toBe(0));
+  await device.client.dispose();
 });
 
 const flush = async () => {

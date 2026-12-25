@@ -17,7 +17,7 @@ const build = join(import.meta.dirname, "../../../packages/client-core/wasm");
 export interface Sink {
   isActive(): boolean;
   commit(changesJson: string, checkpointsJson: string, preview: boolean): void;
-  error(message: string): void;
+  error(error: unknown): void;
   caughtUp(collections?: string[]): void;
   previewed(collection: string, hasData: boolean): void;
   count(collection: string, total: number): void;

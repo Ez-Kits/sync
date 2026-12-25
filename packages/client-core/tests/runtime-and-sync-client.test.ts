@@ -9,7 +9,6 @@ import {
 import { CollectionRuntime } from "../src/collection/runtime";
 import { LeaderChangedError } from "../src/db-storage";
 import { SyncClientImpl } from "../src/sync-client/sync-client";
-import { createTestLocalChangeStore } from "./helpers/local-change-store";
 import {
   atomicMemoryStore,
   clientConfig,
@@ -70,7 +69,7 @@ test("collection runtime commits database mutation before persisting local chang
     });
     order.push("db-commit");
   });
-  const backingStore = createTestLocalChangeStore();
+  const backingStore = atomicMemoryStore();
   const store = {
     ...backingStore,
     atomicLocalMutationCapability: "atomic" as const,

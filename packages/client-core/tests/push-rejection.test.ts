@@ -85,7 +85,7 @@ for (const scope of ["global", "collection"] as const) {
       () => rejection,
     );
     onPushRejected.mockImplementation(({ event }) => log.push(`reported ${event.eventId}`));
-    f.start();
+    await f.start();
     await vi.waitFor(() => expect(log).toContain("accepted e4"));
     await settle();
 
@@ -119,7 +119,7 @@ for (const scope of ["global", "collection"] as const) {
     await f.writeLocally(write("e4", "3", "d"));
     let signedIn = false;
     const log = atomicProvider(f, () => !signedIn);
-    f.start();
+    await f.start();
     await vi.waitFor(() => expect(onPushRejected).toHaveBeenCalledTimes(3));
     await settle();
     // e2 is held behind its record's parked e1; nothing was removed.
@@ -150,7 +150,7 @@ for (const scope of ["global", "collection"] as const) {
     await f.writeLocally(write("e13", "1", "later"));
     let signedIn = false;
     const log = atomicProvider(f, () => !signedIn);
-    f.start();
+    await f.start();
     await flush();
     expect(onPushRejected).toHaveBeenCalledTimes(12);
 
@@ -169,7 +169,7 @@ for (const scope of ["global", "collection"] as const) {
     expect(log.slice(before)).toEqual(["rejected e3"]);
     before = log.length;
     f.stop();
-    f.start();
+    await f.start();
     await flush();
     expect(log.slice(before)).toEqual(["rejected e4"]);
     expect(onPushRejected).toHaveBeenCalledTimes(12);
@@ -196,7 +196,7 @@ for (const scope of ["global", "collection"] as const) {
     for (const id of ["1", "2", "3"]) await f.writeLocally(write(`e${id}`, id, `t${id}`));
     let signedIn = false;
     const log = atomicProvider(f, (event) => !signedIn || event.eventId === "e3");
-    f.start();
+    await f.start();
     await vi.waitFor(() => expect(onPushRejected).toHaveBeenCalledTimes(3));
     await settle();
 
@@ -223,7 +223,7 @@ for (const scope of ["global", "collection"] as const) {
     let signedIn = false;
     // e1 can never be written: a true poison.
     const log = atomicProvider(f, (event) => !signedIn || event.eventId === "e1");
-    f.start();
+    await f.start();
     await vi.waitFor(() => expect(onPushRejected).toHaveBeenCalledTimes(3));
     await settle();
 
@@ -264,7 +264,7 @@ for (const scope of ["global", "collection"] as const) {
     for (const id of ["1", "2"]) await f.writeLocally(write(`e${id}`, id, `t${id}`));
     let signedIn = false;
     const log = atomicProvider(f, () => !signedIn);
-    f.start();
+    await f.start();
     await vi.waitFor(() => expect(onPushRejected).toHaveBeenCalledTimes(2));
     await settle();
 
@@ -292,7 +292,7 @@ for (const scope of ["global", "collection"] as const) {
     await f.writeLocally(write("e2", "1", "fixed"));
     await f.writeLocally(write("e3", "2", "other"));
     const log = atomicProvider(f, (event) => event.eventId === "e1");
-    f.start();
+    await f.start();
     await vi.waitFor(() => expect(log).toContain("accepted e3"));
     await settle();
     expect(log).toEqual(["rejected e1,e2,e3", "rejected e1,e2", "rejected e1", "accepted e3"]);
@@ -323,7 +323,7 @@ for (const scope of ["global", "collection"] as const) {
     await f.writeLocally(write("e1", "1", "a"));
     let signedIn = false;
     const log = atomicProvider(f, () => !signedIn);
-    f.start();
+    await f.start();
     await flush();
     expect(log).toEqual(["rejected e1"]);
     expect(onPushRejected).toHaveBeenCalledOnce();
@@ -356,7 +356,7 @@ for (const scope of ["global", "collection"] as const) {
     await f.writeLocally(write("e1", "1", "a"));
     let signedIn = false;
     const log = atomicProvider(f, () => !signedIn);
-    f.start();
+    await f.start();
     await flush();
     expect(log).toEqual(["rejected e1"]);
 
@@ -365,7 +365,7 @@ for (const scope of ["global", "collection"] as const) {
     expect(log).toEqual(["rejected e1"]);
 
     signedIn = true;
-    f.start();
+    await f.start();
     await flush();
     expect(log).toEqual(["rejected e1", "accepted e1"]);
     expect(await pendingIds(f)).toEqual([]);
@@ -390,7 +390,7 @@ for (const scope of ["global", "collection"] as const) {
       }
       return permanent(options);
     });
-    f.start();
+    await f.start();
     await vi.waitFor(() => expect(log).toContain("accepted e2"));
 
     expect(log).toEqual([
@@ -418,11 +418,11 @@ for (const scope of ["global", "collection"] as const) {
       await held.opened;
       return rejecting(options);
     });
-    f.start();
+    await f.start();
     await vi.waitFor(() => expect(f.streams).toHaveLength(1));
     const remote = { type: "update", collection: "todos", data: { id: 1, title: "remote" } };
     f.streams[0]!.options.commitChanges({ changes: [remote], checkpoint: { todos: "c1" } });
-    await vi.waitFor(() => expect(f.checkpoints.get("todos")).toBe("c1"));
+    await vi.waitFor(async () => expect(await f.checkpoint()).toBe("c1"));
     held.open();
     await vi.waitFor(() => expect(onPushRejected).toHaveBeenCalledOnce());
     // Parked, not removed: the record still has its pending write.
@@ -441,7 +441,7 @@ for (const scope of ["global", "collection"] as const) {
     const f = fixture(scope, { onPushRejected, canCommit: () => leader });
     await f.writeLocally(write("e1", "1", "invalid"));
     atomicProvider(f, () => true);
-    f.start();
+    await f.start();
     await vi.waitFor(() => expect(onPushRejected).toHaveBeenCalledOnce());
     const { discard } = onPushRejected.mock.calls[0]![0];
 
@@ -473,7 +473,7 @@ for (const scope of ["global", "collection"] as const) {
       await held.opened;
       return rejecting(options);
     });
-    f.start();
+    await f.start();
     await vi.waitFor(() => expect(f.adapter.push).toHaveBeenCalled());
     leader = false;
     held.open();
@@ -489,7 +489,7 @@ for (const scope of ["global", "collection"] as const) {
     const f = fixture(scope, { onPushRejected });
     await f.writeLocally(write("e1", "1", "invalid"));
     const log = atomicProvider(f, (event) => event.eventId === "e1");
-    f.start();
+    await f.start();
     await vi.waitFor(() => expect(onPushRejected).toHaveBeenCalledOnce());
     // e.g. a "remote" conflict decision dropped the record's pending writes.
     await f.store.deleteEvents(["e1"]);
@@ -510,7 +510,7 @@ for (const scope of ["global", "collection"] as const) {
       await f.store.deleteEvents(["e1", "e2"]);
       throw new PushRejectedError();
     });
-    f.start();
+    await f.start();
     await vi.waitFor(() => expect(f.adapter.push).toHaveBeenCalled());
     await settle();
     expect(f.adapter.push).toHaveBeenCalledOnce();
@@ -534,7 +534,7 @@ test("global: one push sends a transaction's events in write order, not collecti
     { ...write("e2", "2", "child", "create"), collection: "todos" },
     { ...write("e3", "3", "own", "create"), collection: "notes" },
   ]);
-  f.start();
+  await f.start();
   await vi.waitFor(() => expect(f.pushed).toHaveLength(1));
   expect(f.pushed[0].map(({ eventId, collection }: any) => [eventId, collection])).toEqual([
     ["e1", "lists"],

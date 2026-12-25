@@ -2,7 +2,8 @@ import { afterEach, expect, test, vi } from "vite-plus/test";
 import { ChangeBus } from "../src/change-bus";
 import { WaitForPulledError } from "../src/sync-client";
 import { SyncClientImpl } from "../src/sync-client/sync-client";
-import { PULL_COMMIT_CHUNK_SIZE } from "../src/sync-handler";
+/** Changes the core applies per pull transaction (`PULL_COMMIT_CHUNK_SIZE` in `ezsync-core`). */
+const PULL_COMMIT_CHUNK_SIZE = 200;
 import { fixture, type Scope } from "./helpers/sync-fixture";
 import {
   atomicMemoryStore,
@@ -312,7 +313,7 @@ for (const scope of ["global", "collection"] as Scope[]) {
       if (event.type === "caughtUp") throw new Error("observer failed");
     });
     const f = fixture(scope, { onPullState });
-    f.start();
+    await f.start();
     await settle();
     const options = f.streams[0]!.options;
     options.onCaughtUp();

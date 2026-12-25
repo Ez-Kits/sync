@@ -3,7 +3,6 @@ import * as publicAPI from "../src";
 import { createCheckpointStorage } from "../src/checkpoint-storage";
 import type { DBExecutor } from "../src/db-storage";
 import { createSyncClient } from "../src/sync-client";
-import { createTestLocalChangeStore } from "./helpers/local-change-store";
 import {
   atomicMemoryStore,
   clientConfig,
@@ -79,14 +78,12 @@ test("checkpoint storage is no longer part of the public API", () => {
 });
 
 test("the internal storage keeps JSON checkpoints in the local-change store by default", async () => {
-  const store = createTestLocalChangeStore();
-  const save = vi.spyOn(store, "saveCheckpoint");
+  const store = atomicMemoryStore();
   const storage = createCheckpointStorage<string, { cursor: string; at: number }>(store);
   expect(await storage.getCheckpoint("todos")).toBeUndefined();
-  const native = { transaction: "pull" };
-  await storage.saveCheckpoint("todos", { cursor: "c", at: 1 }, native);
-  expect(save).toHaveBeenCalledExactlyOnceWith("todos", '{"cursor":"c","at":1}', native);
-  expect(await storage.getCheckpoint("todos", native)).toEqual({ cursor: "c", at: 1 });
+  await storage.saveCheckpoint("todos", { cursor: "c", at: 1 });
+  expect(await store.getCheckpoint("todos")).toBe('{"cursor":"c","at":1}');
+  expect(await storage.getCheckpoint("todos")).toEqual({ cursor: "c", at: 1 });
   // `undefined` removes it.
   await storage.saveCheckpoint("todos", undefined);
   expect(await store.getCheckpoint("todos")).toBeUndefined();

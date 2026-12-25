@@ -99,6 +99,38 @@ describe.each(Object.entries(engines))("%s", (_name, open) => {
     await db.close();
   });
 
+  test("a permanent push failure parks the write, and failures reach the host as raised", async () => {
+    const db = await open();
+    const streams: Sink[] = [];
+    const refusal = Object.assign(new Error("denied"), { permanent: true });
+    const offline = new Error("offline");
+    const listener = new Error("listener failed");
+    const rejected: Array<[Row, Error]> = [];
+    const raised: Error[] = [];
+    let failures = [offline, refusal];
+    const { host, engine, store } = await setup(db, {
+      push: () => Promise.reject(failures.shift() ?? refusal),
+      pull: (_c, sink) => streams.push(sink),
+      pushRejected: (event, error) => rejected.push([event, error]),
+      syncError: (error) => raised.push(error),
+    });
+    await write(store, host, 1);
+    engine.start(0);
+    await host.idle(10_000);
+    // Retried after the transient failure, then parked with the refusal itself.
+    expect(rejected).toEqual([[expect.objectContaining({ eventId: "e1" }), refusal]]);
+    expect(rejected[0]![1]).toBe(refusal);
+    expect(engine.parkedIds()).toEqual(["e1"]);
+    expect(raised).toContain(offline);
+    streams[0]!.error(listener);
+    await host.idle();
+    expect(raised).toContain(listener);
+    failures = [];
+    engine.stop(0);
+    engine.free();
+    await db.close();
+  });
+
   test("pushes are acknowledged while pulled batches commit", async () => {
     const db = await open();
     const streams: Sink[] = [];

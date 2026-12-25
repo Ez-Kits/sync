@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vite-plus/test";
-import { ChangeBus, GlobalSyncHandler, PushRejectedError } from "@ez-kits/sync-client-core";
+import { PushRejectedError } from "@ez-kits/sync-client-core";
 import { deleteApp, initializeApp, type FirebaseApp } from "firebase/app";
 import { connectAuthEmulator, getAuth, signInAnonymously } from "firebase/auth";
 import {
@@ -28,6 +28,7 @@ import {
   startAfter,
 } from "firebase/firestore";
 import { createFirestoreCollectionSyncAdapter } from "../src/firestore";
+import { createTodosClient } from "./helpers/sync-client";
 import { createRealtimeDBCollectionSyncAdapter } from "../src/realtime-db";
 
 const runIfEmulator = test.skipIf(process.env.EZSYNC_FIREBASE_EMULATOR !== "1");
@@ -341,54 +342,14 @@ const backends = {
 type BackendName = keyof typeof backends;
 const backendNames = Object.keys(backends) as BackendName[];
 
-/** One device: its own backend client and sign-in, a sync handler, and in-memory tables. */
+/** One device: its own backend client and sign-in, and a sync client on in-memory tables. */
 async function createDevice(backendName: BackendName, path: string, resolveConflict?: unknown) {
   const deviceApp = initializeApp(firebaseOptions, `device-${crypto.randomUUID()}`);
   const deviceAuth = getAuth(deviceApp);
   connectAuthEmulator(deviceAuth, `http://${authEmulator}`, { disableWarnings: true });
   await signInAnonymously(deviceAuth);
   const backend = backends[backendName](deviceApp, path);
-
-  const rows = new Map<string, Record<string, unknown>>();
-  const key = ({ collection, recordId }: any) => `${collection}\0${recordId}`;
-  const inScope = (item: any, scope?: any) =>
-    scope === undefined ||
-    (item.collection === scope.collection && item.recordId === scope.recordId);
-  const outbox = new Map<string, any>();
-  const skipped = new Map<string, any>();
-  const revisions = new Map<string, number>();
-  const store = {
-    appendEvents: async (events: any[]) => {
-      for (const event of events) outbox.set(event.id, event);
-    },
-    getPendingEvents: async (scope?: any) =>
-      [...outbox.values()].filter((event) => inScope(event, scope)),
-    deleteEvents: async (ids: string[]) => {
-      for (const id of ids) outbox.delete(id);
-    },
-    getSkippedRemoteEvents: async (scope?: any) =>
-      [...skipped.values()].filter((entry) => inScope(entry, scope)),
-    upsertSkippedRemoteEvent: async (entry: any) =>
-      void skipped.set(key(entry), structuredClone(entry)),
-    removeSkippedRemoteEvents: async (keys: any[]) => {
-      for (const item of keys) skipped.delete(key(item));
-    },
-    getRevision: async (item: any) => revisions.get(key(item)),
-    upsertRevision: async (entry: any) => void revisions.set(key(entry), entry.rev),
-    removeRevisions: async () => {},
-  };
-  const tables = {
-    insert: async (_name: string, row: any) => void rows.set(String(row.id), row),
-    update: async (_name: string, row: any) =>
-      void rows.set(String(row.id), { ...rows.get(String(row.id)), ...row }),
-    delete: async (_name: string, id: unknown) => void rows.delete(String(id)),
-    get: async (_name: string, id: unknown) => rows.get(String(id)),
-    getOptional: async (_name: string, id: unknown) => rows.get(String(id)),
-    transaction: async (fn: any) => fn(tables, { operations: tables, native: undefined }),
-  };
-  const applied: any[] = [];
-  const handler = new GlobalSyncHandler({
-    collections: [{ name: "todos", primaryField: "id", adapterConfig: {} }],
+  const device = createTodosClient({
     syncAdapter: backend.createAdapter({
       db: backend.db,
       collectionName: "todos",
@@ -397,44 +358,20 @@ async function createDevice(backendName: BackendName, path: string, resolveConfl
       createCheckpoint: () => "cp",
       resolveRemoteId: (event: any) => String(event.type === "delete" ? event.id : event.data.id),
     } as never),
-    db: tables,
-    changeBus: new ChangeBus<any>(),
-    checkpointStorage: { getCheckpoint: async () => undefined, saveCheckpoint: async () => {} },
-    localChangeStore: store,
     resolveConflict,
-    onRemoteChangesCommitted: (changes: any[]) => applied.push(...changes),
-  } as never);
-  handler.start();
+  });
+  device.client.startSync();
   devices.push(async () => {
-    handler.stop();
+    await device.client.dispose();
     await deleteApp(deviceApp);
   });
 
   return {
+    ...device,
     db: backend.db as any,
     goOffline: backend.goOffline,
     goOnline: backend.goOnline,
     read: backend.read,
-    rows,
-    applied,
-    pending: () => outbox.size,
-    /** A local write, committed like the client's: row and outbox event. */
-    async write(type: "create" | "update" | "delete", id: string, data: object = {}) {
-      const recordId = id;
-      if (type === "delete") rows.delete(id);
-      else rows.set(id, { ...rows.get(id), id, ...data });
-      await store.appendEvents([
-        {
-          id: crypto.randomUUID(),
-          type,
-          collection: "todos",
-          recordId,
-          data: { id, ...data },
-          createdAt: Date.now(),
-        },
-      ]);
-      handler.notifyOutboxChanged();
-    },
   };
 }
 

@@ -7,9 +7,10 @@ import type {
   PullOptions,
   PushOptions,
   SyncAdapter,
-  SyncHandler,
   SyncStatus,
 } from "../../src";
+import type * as PublicAPI from "../../src";
+import type { SyncHandler } from "../../src/sync-handler/sync-handler";
 import type { Checkpoint, Collections, DB, TodoSelect } from "./fixtures";
 
 type DataMap = ChangeBusEventDataMapFromCollectionConfigMap<Collections>;
@@ -64,6 +65,14 @@ test("conflict resolution receives the typed local record", () => {
   // @ts-expect-error decisions are limited to local, remote, or replacement data
   const invalid: ConflictResolution<DataMap> = () => "merge";
   void invalid;
+});
+
+test("sync runs on the core: its handler is internal", () => {
+  // @ts-expect-error not exported
+  type _Handler = PublicAPI.SyncHandler<Collections, DB, Checkpoint>;
+  expectTypeOf<typeof PublicAPI>().not.toHaveProperty("SyncHandler");
+  expectTypeOf<typeof PublicAPI>().not.toHaveProperty("GlobalSyncHandler");
+  expectTypeOf<typeof PublicAPI>().not.toHaveProperty("CollectionSyncHandler");
 });
 
 test("outbox notifications accept known collection names", () => {

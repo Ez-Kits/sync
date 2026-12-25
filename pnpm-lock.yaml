@@ -337,6 +337,9 @@ importers:
         specifier: workspace:^
         version: link:../client-core
     devDependencies:
+      '@ez-kits/sync-client-storage-sqljs':
+        specifier: workspace:*
+        version: link:../client-storage-sqljs
       '@types/node':
         specifier: ^25.5.0
         version: 25.5.0

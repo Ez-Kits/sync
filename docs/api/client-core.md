@@ -404,7 +404,7 @@ interface PushOptions<C, N> {
 
 - `clientId` is created on the first push and kept in the local change store's checkpoints under `ez_sync:client_id`, so no collection may use that name.
 - `pull` opens a stream of remote changes starting at `checkpoint`. It returns a cleanup function that stops every listener.
-- Batches of more than `PULL_COMMIT_CHUNK_SIZE` (200) changes commit in chunks, each in its own transaction, yielding to the event loop between them; only the last saves the checkpoint.
+- Batches of more than 200 changes commit in chunks, each in its own transaction, yielding to the event loop between them; only the last saves the checkpoint.
 - `onCaughtUp`, `onPreviewed` and `onCount` take effect once the batches delivered before them have committed. An adapter that can't tell when it is caught up calls `onCaughtUp` after its first batch; one that never calls it never reports `caughtUp`.
 - `push` resolves only once the backend durably accepted the events, and calls (and awaits) `commitChanges` for the accepted ones. Throw a `PushRejectedError` for a refusal that resending would meet again; throw anything else to retry.
 - `revisionedCollections?: readonly N[]` on the adapter opts collections in to [revisions](../guides/conflict-resolution.md#exact-conflicts-with-revisions). Core sets `rev` on each pushed event of these; the adapter writes it, passes it back in `commitChanges`, and sets `rev` on pulled events. A push refused because another device wrote first throws a `PushConflictError`. A pulled event without `rev` is handled as on any other collection.
@@ -447,11 +447,10 @@ type ChangeBusEvent<C, N> =
 
 These are exported for adapter authors and tests. Applications do not need them.
 
-| Export                                                                         | Description                                                                                                                        |
-| ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `ChangeBus`                                                                    | The in-memory event bus the client uses (`publishLocal`, `publishRemote`, `publishLocalBatch`, `publishRemoteBatch`, `subscribe`). |
-| `CollectionRuntime`, `CollectionRuntimeStorage`, `TransactionCollection`       | The implementations behind `client.collections.<name>` and `tx.collections.<name>`.                                                |
-| `deepEqual`                                                                    | The default `isEqual` of `liveQuery`, for building your own on top of it.                                                          |
-| `SyncClientImpl`                                                               | The class behind `createSyncClient`.                                                                                               |
-| `SyncHandler`, `BaseSyncHandler`, `GlobalSyncHandler`, `CollectionSyncHandler` | The pull/push engine run by the leader.                                                                                            |
-| `SyncClient`, `SubscribeFn`, `LiveQueryFn`                                     | Types of the client and its methods.                                                                                               |
+| Export                                                                   | Description                                                                                                                        |
+| ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `ChangeBus`                                                              | The in-memory event bus the client uses (`publishLocal`, `publishRemote`, `publishLocalBatch`, `publishRemoteBatch`, `subscribe`). |
+| `CollectionRuntime`, `CollectionRuntimeStorage`, `TransactionCollection` | The implementations behind `client.collections.<name>` and `tx.collections.<name>`.                                                |
+| `deepEqual`                                                              | The default `isEqual` of `liveQuery`, for building your own on top of it.                                                          |
+| `SyncClientImpl`                                                         | The class behind `createSyncClient`.                                                                                               |
+| `SyncClient`, `SubscribeFn`, `LiveQueryFn`                               | Types of the client and its methods.                                                                                               |

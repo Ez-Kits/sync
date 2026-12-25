@@ -7,8 +7,8 @@ interface CoreSql {
   query(sql: string, paramsJson: string): Promise<string>;
 }
 
-// PGlite reads 64-bit integers as bigint, which JSON cannot hold.
-const json = (value: unknown) =>
+/** JSON text of `value`. PGlite reads 64-bit integers as bigint, which JSON cannot hold. */
+export const json = (value: unknown) =>
   JSON.stringify(value, (_key, cell: unknown) => (typeof cell === "bigint" ? Number(cell) : cell));
 
 function coreSql(executor: DBExecutor): CoreSql {

@@ -5,7 +5,7 @@
  */
 import init from "../wasm/ezsync_wasm.js";
 
-export { Store as WasmStore } from "../wasm/ezsync_wasm.js";
+export { Engine as WasmEngine, Store as WasmStore } from "../wasm/ezsync_wasm.js";
 
 interface NodeFs {
   readFileSync(path: URL): Uint8Array;

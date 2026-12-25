@@ -14,7 +14,8 @@
 //!   undefined>` for the app's tables.
 //! - `push(channel, eventsJson, clientId, ack): Promise<string | undefined>`: resolves with
 //!   nothing when the server took the events (each acknowledged through `ack.acknowledge`),
-//!   or with `{"rejected": message}`, `{"failed": message}` or `{"conflict": [events]}`.
+//!   or with `{"rejected": message}`, `{"failed": message}` or `{"conflict": [events]}`. A
+//!   rejection is a failure to retry, or a refusal to park when the error has `permanent: true`.
 //! - `pull(channel, checkpointsJson, sink): Promise<{ close(): void }>`.
 //! - `resolve(remoteJson, localJson | undefined): Promise<decisionJson>`, only called when the
 //!   config says `resolver: true`. A decision is `"local"`, `"remote"` or `{"data": row}`.
@@ -396,9 +397,10 @@ impl Sink {
         Ok(())
     }
 
-    /// The stream failed: it is closed and opened again from the saved checkpoints.
-    pub fn error(&self, message: &str) {
-        self.0.error(HostError::from(message));
+    /// The stream failed: it is closed and opened again from the saved checkpoints. `error` is
+    /// reported through `syncError` as it is.
+    pub fn error(&self, error: JsValue) {
+        self.0.error(host_error(error));
     }
 
     /// The backend's current state of `collections` (default: the stream's) was delivered.
@@ -435,6 +437,13 @@ fn events_json(events: &[Event]) -> String {
     Value::Array(events.iter().map(Event::to_value).collect()).to_json()
 }
 
+/// Whether a push failure says it is permanent (`permanent: true`, as `PushRejectedError`).
+fn is_permanent(error: &JsValue) -> bool {
+    error.is_object()
+        && js_sys::Reflect::get(error, &JsValue::from_str("permanent"))
+            .is_ok_and(|permanent| permanent == JsValue::TRUE)
+}
+
 struct Channel {
     host: JsHost,
     index: u32,
@@ -457,7 +466,15 @@ impl Transport for Channel {
                 request.client_id,
                 Ack(request.ack.clone()),
             );
-            let Some(failure) = wait_json(promise).await? else {
+            let result = match JsFuture::from(promise).await {
+                Ok(result) => result,
+                // A refusal sending the same events again would meet too (`permanent: true`).
+                Err(error) if is_permanent(&error) => {
+                    return Err(PushError::Rejected(host_error(error)));
+                }
+                Err(error) => return Err(PushError::Failed(host_error(error))),
+            };
+            let Some(failure) = result.as_string().map(|json| parse(&json)).transpose()? else {
                 return Ok(());
             };
             let message = |value: &Value| HostError(value.as_str().unwrap_or_default().into());
