@@ -10,6 +10,7 @@
 extern crate alloc;
 
 pub mod event;
+pub mod host;
 pub mod json;
 pub mod key;
 pub mod pending;
@@ -17,6 +18,9 @@ pub mod policy;
 pub mod pull_state;
 pub mod push;
 pub mod reconcile;
+pub mod store;
+#[cfg(test)]
+mod testing;
 pub mod value;
 
 pub use event::{Event, Op};

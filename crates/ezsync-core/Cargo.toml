@@ -9,5 +9,8 @@ rust-version.workspace = true
 
 [dependencies]
 
+[dev-dependencies]
+rusqlite = { version = "0.32", features = ["bundled"] }
+
 [lints]
 workspace = true
