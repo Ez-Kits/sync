@@ -289,7 +289,7 @@ export function device({
     ...extra,
   } as any) as any;
   const rows = (name: string) => Object.fromEntries(db.tables.get(name));
-  const caughtUp = () => client.waitForPulled({ timeoutMs: 10_000 }) as Promise<void>;
+  const caughtUp = (timeoutMs = 10_000) => client.waitForPulled({ timeoutMs }) as Promise<void>;
   return { db, client, auth, getToken, sockets, onSyncStatus, rows, caughtUp };
 }
 

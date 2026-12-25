@@ -5,6 +5,10 @@ import { device, httpPush, memoryDb, serverChanges, uniqueUser, type Mode } from
 import { token } from "./worker.ts";
 
 const WAIT = { timeout: 10_000, interval: 20 };
+// The device database is a Durable Object too, so each statement is an RPC: a 1,100-row
+// pull takes several seconds, more on a busy CI runner.
+const LONG = 45_000;
+const LONG_WAIT = { timeout: LONG, interval: 20 };
 const devices: ReturnType<typeof device>[] = [];
 
 function start(options: Parameters<typeof device>[0]) {
@@ -184,38 +188,47 @@ describe.each<Mode>(["socket", "http"])("over %s", (mode) => {
     ]);
   });
 
-  test("a pull pages with hasMore, catches up, and a restarted client resumes from its checkpoints", async () => {
-    const user = uniqueUser();
-    const rows = Array.from({ length: 1_100 }, (_, i) => ({
-      collection: "todos",
-      id: `p${i}`,
-      data: { id: `p${i}`, title: `row ${i}` },
-      rev: 1,
-    }));
-    await runInDurableObject(env.E2E_SYNC.getByName(user), (instance) => instance.importRows(rows));
+  test(
+    "a pull pages with hasMore, catches up, and a restarted client resumes from its checkpoints",
+    async () => {
+      const user = uniqueUser();
+      const rows = Array.from({ length: 1_100 }, (_, i) => ({
+        collection: "todos",
+        id: `p${i}`,
+        data: { id: `p${i}`, title: `row ${i}` },
+        rev: 1,
+      }));
+      await runInDurableObject(env.E2E_SYNC.getByName(user), (instance) =>
+        instance.importRows(rows),
+      );
 
-    const a = start({ user, mode });
-    await caughtUp(a);
-    await vi.waitFor(() => expect(Object.keys(a.rows("todos"))).toHaveLength(1_100), WAIT);
-    const pages = a.sockets.pages.map((m) => [m.changes.length, m.hasMore]);
-    // Polling keeps pulling empty pages after the three.
-    expect(pages.slice(0, 3)).toEqual([
-      [500, true],
-      [500, true],
-      [100, false],
-    ]);
-    expect(pages.slice(3).every(([length]) => length === 0)).toBe(true);
-    if (mode === "socket") expect(a.sockets.received.at(-1)).toEqual({ type: "caught-up" });
-    await vi.waitFor(async () => expect(await a.client.getCheckpoint("todos")).toBe(1_100), WAIT);
+      const a = start({ user, mode });
+      await a.caughtUp(LONG);
+      await vi.waitFor(() => expect(Object.keys(a.rows("todos"))).toHaveLength(1_100), LONG_WAIT);
+      const pages = a.sockets.pages.map((m) => [m.changes.length, m.hasMore]);
+      // Polling keeps pulling empty pages after the three.
+      expect(pages.slice(0, 3)).toEqual([
+        [500, true],
+        [500, true],
+        [100, false],
+      ]);
+      expect(pages.slice(3).every(([length]) => length === 0)).toBe(true);
+      if (mode === "socket") expect(a.sockets.received.at(-1)).toEqual({ type: "caught-up" });
+      await vi.waitFor(
+        async () => expect(await a.client.getCheckpoint("todos")).toBe(1_100),
+        LONG_WAIT,
+      );
 
-    await a.client.dispose();
-    devices.splice(devices.indexOf(a), 1);
-    const restarted = start({ user, mode, db: a.db });
-    await caughtUp(restarted);
-    expect(restarted.sockets.pulls[0]).toMatchObject({ todos: 1_100 });
-    expect(restarted.sockets.pages[0]).toMatchObject({ changes: [], hasMore: false });
-    expect(restarted.sockets.pages.every((page) => page.changes.length === 0)).toBe(true);
-  }, 30_000);
+      await a.client.dispose();
+      devices.splice(devices.indexOf(a), 1);
+      const restarted = start({ user, mode, db: a.db });
+      await restarted.caughtUp(LONG);
+      expect(restarted.sockets.pulls[0]).toMatchObject({ todos: 1_100 });
+      expect(restarted.sockets.pages[0]).toMatchObject({ changes: [], hasMore: false });
+      expect(restarted.sockets.pages.every((page) => page.changes.length === 0)).toBe(true);
+    },
+    3 * LONG,
+  );
 
   test("delete tombstones reach the other client for text, number and composite keys", async () => {
     const user = uniqueUser();
