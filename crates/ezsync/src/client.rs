@@ -579,7 +579,7 @@ impl Client {
             created_at: now() as i64,
         };
         let event = Event::new(collection, stored.op.clone()).with_event_id(stored.id.clone());
-        let store = self.inner.engine.store();
+        let store = &self.inner.engine.store();
         let body: TxBody<'_> = Box::new(|tx| {
             let event = event.clone();
             let stored = stored.clone();

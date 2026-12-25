@@ -3,7 +3,7 @@
  * do not reach, such as concurrent initialization and upgrades of older databases.
  */
 import { describe, expect, test } from "vite-plus/test";
-import { Store, pglite, sqljs, type Database, type Dialect } from "./host.ts";
+import { Store, appendEvents, pglite, sqljs, type Database, type Dialect } from "./host.ts";
 
 const json = (value: unknown) =>
   JSON.stringify(value, (_key, cell) => (typeof cell === "bigint" ? Number(cell) : cell));
@@ -46,9 +46,9 @@ for (const dialect of ["sqlite", "postgres"] as const) {
       const { db, store, sql, initialize, pending } = await open(dialect);
       await initialize();
       // Random UUIDs sort arbitrarily: ids that sort backwards must not reorder the writes.
-      await store.appendEvents(sql, JSON.stringify([event("z", 5)]));
-      await store.appendEvents(sql, JSON.stringify([event("m", 5), event("b", 5, "b")]));
-      await store.appendEvents(sql, JSON.stringify([event("a", 5)]));
+      await appendEvents(store, sql, JSON.stringify([event("z", 5)]));
+      await appendEvents(store, sql, JSON.stringify([event("m", 5), event("b", 5, "b")]));
+      await appendEvents(store, sql, JSON.stringify([event("a", 5)]));
       expect(await pending()).toEqual(["z", "m", "b", "a"]);
       expect(await pending("todos")).toEqual(["z", "m", "b", "a"]);
       // What the client counts: ids and collections only.
@@ -73,7 +73,7 @@ for (const dialect of ["sqlite", "postgres"] as const) {
       expect(await db.query("SELECT key, value FROM ez_sync_meta", [])).toEqual([
         ["schema_version", 6],
       ]);
-      await store.appendEvents(sql, JSON.stringify([event("pending", 1)]));
+      await appendEvents(store, sql, JSON.stringify([event("pending", 1)]));
       await initialize();
       expect(await pending()).toEqual(["pending"]);
       store.free();
@@ -83,7 +83,7 @@ for (const dialect of ["sqlite", "postgres"] as const) {
     test("a version 4 database gets the revisions table, loses the dirty-record table and keeps its data", async () => {
       const { db, store, sql, initialize, pending } = await open(dialect);
       await initialize();
-      await store.appendEvents(sql, JSON.stringify([event("pending", 1)]));
+      await appendEvents(store, sql, JSON.stringify([event("pending", 1)]));
       await db.query("DROP TABLE ez_sync_revisions", []);
       await db.query("CREATE TABLE ez_sync_dirty_records (collection TEXT)", []);
       await db.query("UPDATE ez_sync_meta SET value = 4 WHERE key = 'schema_version'", []);
@@ -103,14 +103,14 @@ for (const dialect of ["sqlite", "postgres"] as const) {
     test("applied events outlive their acknowledgement until pruned", async () => {
       const { db, store, sql, initialize } = await open(dialect);
       await initialize();
-      await store.appendEvents(sql, JSON.stringify([event("old", 1), event("kept", 2)]));
+      await appendEvents(store, sql, JSON.stringify([event("old", 1), event("kept", 2)]));
       expect(await store.hasAppliedEvent(sql, "unknown")).toBe(false);
       await store.deleteEvents(sql, ["old", "kept"]);
       expect(await store.hasAppliedEvent(sql, "old")).toBe(true);
 
       // Only records older than the retention, counted from the newest appended event, go.
       const newest = event("new", 2 + APPLIED_EVENT_RETENTION_MS);
-      await store.appendEvents(sql, JSON.stringify([newest]));
+      await appendEvents(store, sql, JSON.stringify([newest]));
       expect(await store.hasAppliedEvent(sql, "old")).toBe(false);
       expect(await store.hasAppliedEvent(sql, "kept")).toBe(true);
       expect(await store.hasAppliedEvent(sql, "new")).toBe(true);
@@ -138,7 +138,8 @@ for (const dialect of ["sqlite", "postgres"] as const) {
       await store.upsertRevision(sql, "todos", "b", 2);
       await store.upsertRevision(sql, "users", "a", 3);
       const pending = { type: "update", data: { id: "x" }, createdAt: 1 };
-      await store.appendEvents(
+      await appendEvents(
+        store,
         sql,
         JSON.stringify([
           { id: "e1", collection: "todos", recordId: "b", ...pending },

@@ -359,12 +359,12 @@ impl Engine {
 
     /// The store, for writes the host makes in its own transactions (local writes).
     pub fn store(&self) -> Store {
-        self.0.store
+        self.0.store.clone()
     }
 
     /// Create the `ez_sync_*` tables when missing.
     pub fn initialize(&self) -> HostFuture<'_, ()> {
-        let store = self.0.store;
+        let store = &self.0.store;
         self.0.config.db.transaction(Box::new(move |tx| {
             Box::pin(async move { store.initialize(tx.sql()).await })
         }))
@@ -917,9 +917,11 @@ impl Inner {
                 Box::pin(async move {
                     applied_ref.borrow_mut().clear();
                     records_ref.borrow_mut().clear();
+                    let pending = RefCell::new(this.store.pending_records(tx.sql()).await?);
                     for event in server_ref {
-                        let (resolved, _, record) =
-                            this.reconcile(&tx, event.clone(), None, true).await?;
+                        let (resolved, _, record) = this
+                            .reconcile(&tx, event.clone(), None, &pending, true)
+                            .await?;
                         records_ref.borrow_mut().push(record.to_key_string());
                         if let Some(resolved) = resolved {
                             tx.apply(&resolved).await?;
@@ -966,7 +968,7 @@ impl Inner {
             }
         }
         let applied = RefCell::new(Vec::new());
-        let (store, ids_ref, records_ref, applied_ref) = (self.store, &ids, &records, &applied);
+        let (store, ids_ref, records_ref, applied_ref) = (&self.store, &ids, &records, &applied);
         self.config
             .db
             .transaction(Box::new(move |tx| {
@@ -1038,6 +1040,7 @@ impl Inner {
         tx: &Rc<dyn Transaction>,
         remote: Event,
         skipped: Option<&RefCell<BTreeSet<String>>>,
+        pending_records: &RefCell<BTreeSet<String>>,
         push_conflict: bool,
     ) -> Result<(Option<Event>, bool, RecordKey), HostError> {
         let sql = tx.sql();
@@ -1050,10 +1053,15 @@ impl Inner {
             Some(_) => self.store.revision(sql, &record).await?.unwrap_or(0),
             None => 0,
         };
-        let pending = self
-            .store
-            .pending_events(sql, Scope::Record(&record))
-            .await?;
+        let record_string = record.to_key_string();
+        // Records known to have no pending events skip the lookup.
+        let pending = if pending_records.borrow().contains(&record_string) {
+            self.store
+                .pending_events(sql, Scope::Record(&record))
+                .await?
+        } else {
+            Vec::new()
+        };
         let ops: Vec<Op> = pending.iter().map(|event| event.op.clone()).collect();
         let plan = match classify(remote.rev, stored, pending.len(), push_conflict) {
             Arrival::Stale => Plan::drop(),
@@ -1075,7 +1083,6 @@ impl Inner {
                 Plan::resolve(remote.clone(), key, &ops, decision)
             }
         };
-        let record_string = record.to_key_string();
         match plan.skipped {
             Skipped::Keep => {}
             Skipped::Remember => {
@@ -1083,7 +1090,7 @@ impl Inner {
                     .upsert_skipped_event(sql, &record, &remote)
                     .await?;
                 if let Some(keys) = skipped {
-                    keys.borrow_mut().insert(record_string);
+                    keys.borrow_mut().insert(record_string.clone());
                 }
             }
             Skipped::Forget => {
@@ -1112,6 +1119,7 @@ impl Inner {
                 created_at: self.host().now() as i64,
             };
             self.store.append_events(sql, &[event]).await?;
+            pending_records.borrow_mut().insert(record_string);
         }
         Ok((plan.apply, plan.needs_push, record))
     }
@@ -1380,9 +1388,10 @@ impl Inner {
                             .map(|entry| entry.key.to_key_string())
                             .collect(),
                     );
+                    let pending = RefCell::new(this.store.pending_records(sql).await?);
                     for event in changes {
                         let (resolved, push, _) = this
-                            .reconcile(&tx, event.clone(), Some(&keys), false)
+                            .reconcile(&tx, event.clone(), Some(&keys), &pending, false)
                             .await?;
                         if push {
                             needs_ref.replace(true);

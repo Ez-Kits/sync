@@ -7,6 +7,7 @@ import {
   Engine,
   Store,
   TestHost,
+  appendEvents,
   pglite,
   sqljs,
   type Database,
@@ -49,7 +50,7 @@ async function write(store: Store, host: TestHost, id: number) {
     recordId: `${id}`,
     createdAt: 1,
   };
-  await store.appendEvents(host, JSON.stringify([event]));
+  await appendEvents(store, host, JSON.stringify([event]));
 }
 
 describe.each(Object.entries(engines))("%s", (_name, open) => {
