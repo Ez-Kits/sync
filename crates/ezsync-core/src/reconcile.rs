@@ -180,17 +180,9 @@ pub fn replay_pending(event: Event, key: Value, pending: &[Op]) -> Event {
         };
     }
     match row {
-        Some(row) => Event {
-            op: Op::Update(row),
-            event_id: None,
-            ..event
-        },
+        Some(row) => Event::new(event.collection, Op::Update(row)).with_rev(event.rev),
         None if event.op.is_delete() => event,
-        None => Event {
-            op: Op::Delete(key),
-            event_id: None,
-            ..event
-        },
+        None => Event::new(event.collection, Op::Delete(key)).with_rev(event.rev),
     }
 }
 
