@@ -33,6 +33,8 @@ EzSync's sync engine, rewritten in Rust so one implementation serves the browser
 - The TypeScript core runs every scenario in `packages/client-core/tests/conformance.test.ts`, once per adapter scope (client-level and collection-level adapter).
 - The Rust core runs every scenario in `ezsync-core/tests/conformance.rs`, in both scopes, on SQLite. `ezsync-core/tests/engine.rs` covers what the scenarios do not reach: stream failures, retries, leadership loss and a sweep that fails every host call of a workflow in turn.
 
+- The WASM engine runs every scenario on sql.js and PGlite in `ezsync-wasm/tests/conformance.test.ts`, through the host object documented at the top of `ezsync-wasm/src/lib.rs`. `ezsync-wasm/tests/engine.test.ts` checks transactions across the boundary (rollbacks, a transaction that cannot open, pushes acknowledged while batches commit) and times a 10k-change pull.
+
 Change a scenario only when the behaviour is meant to change, in the same PR as the change.
 
 ## Checks
@@ -43,6 +45,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo llvm-cov -p ezsync-core --fail-under-lines 100 --fail-under-functions 100 --fail-under-regions 100
 ./scripts/wasm-size.sh   # needs wasm32-unknown-unknown, wasm-bindgen-cli 0.2.100 and wasm-opt
+(cd crates/ezsync-wasm && vp test)   # after wasm-size.sh, which builds target/wasm-size
 ```
 
 CI runs all of them on every pull request and fails when the gzipped WASM core passes 120 KB; it warns past the 80 KB target.

@@ -38,7 +38,7 @@ The Rust sync core follows the same rule. After any change under `crates/`, run 
 
 # Rust crates
 
-The Rust rewrite lives in `crates/` (see `crates/README.md`). Before calling a Rust change done, run `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, the coverage command above and `./scripts/wasm-size.sh`. A change in sync behaviour comes with a scenario in `crates/ezsync-conformance/scenarios`, which both the TypeScript and the Rust core must pass.
+The Rust rewrite lives in `crates/` (see `crates/README.md`). Before calling a Rust change done, run `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, the coverage command above, `./scripts/wasm-size.sh` and then `vp test` in `crates/ezsync-wasm`, which runs the WASM build on sql.js and PGlite. A change in sync behaviour comes with a scenario in `crates/ezsync-conformance/scenarios`, which both the TypeScript and the Rust core must pass.
 
 # Git convention
 
