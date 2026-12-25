@@ -7,7 +7,8 @@ EzSync's sync engine, rewritten in Rust so one implementation serves the browser
 | `ezsync-core`        | The engine: every sync rule and the `ez_sync_*` tables, with no I/O of its own. `no_std` + `alloc`, so it compiles to small WebAssembly |
 | `ezsync-protocol`    | The Durable Object wire messages, matching `packages/sync-durable-object/src/protocol.ts`                                               |
 | `ezsync-wasm`        | wasm-bindgen glue, wrapped by `@ez-kits/sync-client-core`                                                                               |
-| `ezsync`             | The native crate: SQLite storage, the Durable Object transport, typed collections                                                       |
+| `ezsync`             | The native crate: a client over SQLite (rusqlite) with typed collections, a change stream, pause and resume                             |
+| `ezsync-macros`      | `#[derive(Collection)]`, re-exported by `ezsync`                                                                                        |
 | `ezsync-conformance` | Scenario files both the TypeScript and the Rust core must pass, and their Rust model                                                    |
 
 ## Core modules
@@ -33,6 +34,7 @@ EzSync's sync engine, rewritten in Rust so one implementation serves the browser
 - The TypeScript core runs every scenario in `packages/client-core/tests/conformance.test.ts`, once per adapter scope (client-level and collection-level adapter).
 - The Rust core runs every scenario in `ezsync-core/tests/conformance.rs`, in both scopes, on SQLite. `ezsync-core/tests/engine.rs` covers what the scenarios do not reach: stream failures, retries, leadership loss and a sweep that fails every host call of a workflow in turn.
 
+- The native client runs every scenario in `ezsync/tests/conformance.rs`, through its own SQLite database, local writes and resolver.
 - The WASM engine runs every scenario on sql.js and PGlite in `ezsync-wasm/tests/conformance.test.ts`, through the host object documented at the top of `ezsync-wasm/src/lib.rs`. `ezsync-wasm/tests/engine.test.ts` checks transactions across the boundary (rollbacks, a transaction that cannot open, pushes acknowledged while batches commit) and times a 10k-change pull.
 
 Change a scenario only when the behaviour is meant to change, in the same PR as the change.
