@@ -193,7 +193,9 @@ fn run(scenario: &Scenario, scope: Scope) {
     for (id, row) in &given.rows {
         db.rows.borrow_mut().insert(id.clone(), value(row));
     }
+    let setup = store.clone();
     block(Box::pin(async move {
+        let store = setup;
         for (id, rev) in &given.revisions {
             store.upsert_revision(&*db2, &record(id), *rev).await?;
         }
@@ -259,6 +261,7 @@ fn run(scenario: &Scenario, scope: Scope) {
                     created_at: 1,
                 };
                 let db2 = db.clone();
+                let store = store.clone();
                 block(Box::pin(async move {
                     store.append_events(&*db2, &[event]).await
                 }));
@@ -299,6 +302,7 @@ fn run(scenario: &Scenario, scope: Scope) {
                 }
                 let pending = {
                     let db2 = db.clone();
+                    let store = store.clone();
                     runtime.block_on(async move {
                         store.pending_events(&*db2, StoreScope::All).await.unwrap()
                     })
@@ -327,14 +331,18 @@ fn run(scenario: &Scenario, scope: Scope) {
                 for (id, rev) in want.revisions.iter().flatten() {
                     let db2 = db.clone();
                     let key = record(id);
-                    let stored =
-                        runtime.block_on(async move { store.revision(&*db2, &key).await.unwrap() });
+                    let stored = runtime.block_on({
+                        let store = store.clone();
+                        async move { store.revision(&*db2, &key).await.unwrap() }
+                    });
                     assert_eq!(stored, *rev, "{}", label(&format!("rev of {id}")));
                 }
                 if let Some(checkpoint) = &want.checkpoint {
                     let db2 = db.clone();
-                    let stored = runtime
-                        .block_on(async move { store.checkpoint(&*db2, "todos").await.unwrap() });
+                    let stored = runtime.block_on({
+                        let store = store.clone();
+                        async move { store.checkpoint(&*db2, "todos").await.unwrap() }
+                    });
                     assert_eq!(&stored, checkpoint, "{}", label("checkpoint"));
                 }
                 if let Some(streams) = want.streams {

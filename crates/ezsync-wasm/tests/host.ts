@@ -38,7 +38,7 @@ export interface Engine {
 /** The `ez_sync_*` tables (`Store` in `src/lib.rs`); `sql` is the host or a transaction. */
 export interface Store {
   initialize(sql: object): Promise<void>;
-  appendEvents(sql: object, eventsJson: string): Promise<void>;
+  appendPlan(count: number, newest: number): string;
   hasAppliedEvent(sql: object, eventId: string): Promise<boolean>;
   pendingEvents(sql: object, scopeJson?: string): Promise<string>;
   pendingKeys(sql: object): Promise<string>;
@@ -330,5 +330,49 @@ export class TestHost {
 
   canCommit(): boolean {
     return this.canCommitNow;
+  }
+}
+
+/** Append outbox events (JSON) through `sql`, binding the statements the store plans. */
+export async function appendEvents(
+  store: Store,
+  sql: { query(sql: string, paramsJson: string): Promise<string> },
+  eventsJson: string,
+): Promise<void> {
+  type Stored = {
+    id: string;
+    type: string;
+    collection: string;
+    data?: unknown;
+    recordId: string;
+    createdAt: number;
+  };
+  const events = JSON.parse(eventsJson) as Stored[];
+  const newest = Math.max(...events.map((event) => event.createdAt));
+  const plan = JSON.parse(store.appendPlan(events.length, newest)) as [
+    string,
+    string,
+    number,
+    number?,
+  ][];
+  for (const [text, rows, from, to] of plan) {
+    const params =
+      rows === "prune"
+        ? [from]
+        : events
+            .slice(from, to)
+            .flatMap((e) =>
+              rows === "events"
+                ? [
+                    e.id,
+                    e.type,
+                    e.collection,
+                    JSON.stringify(e.data ?? null),
+                    e.recordId,
+                    e.createdAt,
+                  ]
+                : [e.id, e.createdAt],
+            );
+    await sql.query(text, JSON.stringify(params));
   }
 }

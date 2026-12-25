@@ -30,6 +30,7 @@ extern crate alloc;
 
 use alloc::rc::Rc;
 use core::cell::RefCell;
+use core::fmt::Write as _;
 use core::future::Future;
 use core::pin::Pin;
 use core::task::{Poll, Waker};
@@ -40,7 +41,7 @@ use ezsync_core::engine::{
 };
 use ezsync_core::host::{Dialect, Executor, HostError, HostFuture, Param, Row};
 use ezsync_core::pull_state::PullEvent;
-use ezsync_core::store::{Scope, StoredEvent};
+use ezsync_core::store::{AppendRows, Scope, StoredEvent};
 use ezsync_core::{reconcile, Decision, Event, KeyConfig, Map, Op, PrimaryKey, RecordKey, Value};
 use js_sys::{Function, Promise};
 use wasm_bindgen::prelude::*;
@@ -734,33 +735,6 @@ fn stored_to_value(stored: &StoredEvent) -> Value {
     Value::Object(map)
 }
 
-fn stored_from_value(value: &Value) -> Result<StoredEvent, HostError> {
-    let text = |field: &str| {
-        value
-            .get(field)
-            .and_then(Value::as_str)
-            .map(String::from)
-            .ok_or_else(|| HostError(format!("ez_sync: an outbox event needs a string {field}")))
-    };
-    let data = value.get("data").cloned().unwrap_or_default();
-    let op = match value.get("type").and_then(Value::as_str) {
-        Some("create") => Op::Create(data),
-        Some("update") => Op::Update(data),
-        Some("delete") => Op::Delete(data.get("id").cloned().unwrap_or_default()),
-        _ => return Err("ez_sync: an outbox event needs a type".into()),
-    };
-    Ok(StoredEvent {
-        id: text("id")?,
-        collection: text("collection")?,
-        record_id: text("recordId")?,
-        op,
-        created_at: value
-            .get("createdAt")
-            .and_then(Value::as_f64)
-            .unwrap_or_default() as i64,
-    })
-}
-
 fn record_key_from(value: &Value) -> RecordKey {
     let text = |field: &str| value.get(field).and_then(Value::as_str).unwrap_or_default();
     RecordKey::new(text("collection"), text("recordId"))
@@ -828,34 +802,49 @@ impl Store {
     /// Create the tables when missing, or recreate them when an older schema version left
     /// them.
     pub fn initialize(&self, sql: JsSql) -> Promise {
-        let store = self.0;
+        let store = self.0.clone();
         promise(async move {
             store.initialize(&sql).await?;
             Ok(JsValue::UNDEFINED)
         })
     }
 
-    /// Append outbox events (a JSON array), recording each as applied.
-    #[wasm_bindgen(js_name = appendEvents)]
-    pub fn append_events(&self, sql: JsSql, events_json: String) -> Promise {
-        let store = self.0;
-        promise(async move {
-            let events = match parse(&events_json)? {
-                Value::Array(items) => items
-                    .iter()
-                    .map(stored_from_value)
-                    .collect::<Result<Vec<_>, _>>()?,
-                _ => return Err("ez_sync: events must be an array".into()),
+    /// The statements that append `count` outbox events, the newest written at `newest`, and
+    /// record each as applied, for the host to bind and run in order in its transaction. JSON
+    /// `[[sql, "events" | "applied", from, to] | [sql, "prune", before], …]`: rows `from..to`
+    /// of the events, bound as `ezsync_core::store::AppendRows` says, or the prune's cutoff.
+    #[wasm_bindgen(js_name = appendPlan)]
+    pub fn append_plan(&self, count: u32, newest: f64) -> String {
+        let mut out = String::from("[");
+        for (n, (sql, rows)) in self
+            .0
+            .append_plan(count as usize, newest as i64)
+            .iter()
+            .enumerate()
+        {
+            if n > 0 {
+                out.push(',');
+            }
+            out.push('[');
+            out.push_str(&Value::String(sql.clone()).to_json());
+            let _ = match rows {
+                AppendRows::Events(range) => {
+                    write!(out, ",\"events\",{},{}]", range.start, range.end)
+                }
+                AppendRows::Applied(range) => {
+                    write!(out, ",\"applied\",{},{}]", range.start, range.end)
+                }
+                AppendRows::Prune(before) => write!(out, ",\"prune\",{before}]"),
             };
-            store.append_events(&sql, &events).await?;
-            Ok(JsValue::UNDEFINED)
-        })
+        }
+        out.push(']');
+        out
     }
 
     /// Whether an event with this id was appended, even if acknowledged since.
     #[wasm_bindgen(js_name = hasAppliedEvent)]
     pub fn has_applied_event(&self, sql: JsSql, event_id: String) -> Promise {
-        let store = self.0;
+        let store = self.0.clone();
         promise(async move {
             Ok(JsValue::from_bool(
                 store.has_applied_event(&sql, &event_id).await?,
@@ -866,7 +855,7 @@ impl Store {
     /// Pending events in commit order, as JSON (see `appendEvents`).
     #[wasm_bindgen(js_name = pendingEvents)]
     pub fn pending_events(&self, sql: JsSql, scope_json: Option<String>) -> Promise {
-        let store = self.0;
+        let store = self.0.clone();
         promise(async move {
             let scope = OwnedScope::parse(scope_json)?;
             let events = store.pending_events(&sql, scope.scope()).await?;
@@ -879,7 +868,7 @@ impl Store {
     /// The id and collection of every pending event, as JSON.
     #[wasm_bindgen(js_name = pendingKeys)]
     pub fn pending_keys(&self, sql: JsSql) -> Promise {
-        let store = self.0;
+        let store = self.0.clone();
         promise(async move {
             let keys = store.pending_keys(&sql).await?;
             Ok(json_value(Value::Array(
@@ -898,7 +887,7 @@ impl Store {
     /// Remove events from the outbox.
     #[wasm_bindgen(js_name = deleteEvents)]
     pub fn delete_events(&self, sql: JsSql, ids: Vec<String>) -> Promise {
-        let store = self.0;
+        let store = self.0.clone();
         promise(async move {
             let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
             store.delete_events(&sql, &ids).await?;
@@ -908,7 +897,7 @@ impl Store {
 
     /// A collection's serialized checkpoint, or `undefined`.
     pub fn checkpoint(&self, sql: JsSql, collection: String) -> Promise {
-        let store = self.0;
+        let store = self.0.clone();
         promise(async move {
             let checkpoint = store.checkpoint(&sql, &collection).await?;
             Ok(checkpoint.map_or(JsValue::UNDEFINED, |text| JsValue::from_str(&text)))
@@ -923,7 +912,7 @@ impl Store {
         collection: String,
         checkpoint: Option<String>,
     ) -> Promise {
-        let store = self.0;
+        let store = self.0.clone();
         promise(async move {
             store
                 .save_checkpoint(&sql, &collection, checkpoint.as_deref())
@@ -935,7 +924,7 @@ impl Store {
     /// Skipped remote events as JSON `[{ collection, recordId, event }]`.
     #[wasm_bindgen(js_name = skippedEvents)]
     pub fn skipped_events(&self, sql: JsSql, scope_json: Option<String>) -> Promise {
-        let store = self.0;
+        let store = self.0.clone();
         promise(async move {
             let scope = OwnedScope::parse(scope_json)?;
             let skipped = store.skipped_events(&sql, scope.scope()).await?;
@@ -957,7 +946,7 @@ impl Store {
     /// Insert or replace a record's skipped remote event (`{ collection, recordId, event }`).
     #[wasm_bindgen(js_name = upsertSkippedEvent)]
     pub fn upsert_skipped_event(&self, sql: JsSql, entry_json: String) -> Promise {
-        let store = self.0;
+        let store = self.0.clone();
         promise(async move {
             let entry = parse(&entry_json)?;
             let event = entry
@@ -974,7 +963,7 @@ impl Store {
     /// Remove the skipped events of records (`[{ collection, recordId }]`).
     #[wasm_bindgen(js_name = removeSkippedEvents)]
     pub fn remove_skipped_events(&self, sql: JsSql, keys_json: String) -> Promise {
-        let store = self.0;
+        let store = self.0.clone();
         promise(async move {
             let keys = match parse(&keys_json)? {
                 Value::Array(items) => items.iter().map(record_key_from).collect(),
@@ -987,7 +976,7 @@ impl Store {
 
     /// A record's last seen revision, or `undefined`.
     pub fn revision(&self, sql: JsSql, collection: String, record_id: String) -> Promise {
-        let store = self.0;
+        let store = self.0.clone();
         promise(async move {
             let rev = store
                 .revision(&sql, &RecordKey::new(collection, record_id))
@@ -1005,7 +994,7 @@ impl Store {
         record_id: String,
         rev: f64,
     ) -> Promise {
-        let store = self.0;
+        let store = self.0.clone();
         promise(async move {
             store
                 .upsert_revision(&sql, &RecordKey::new(collection, record_id), rev as u64)
@@ -1017,7 +1006,7 @@ impl Store {
     /// Forget a collection's revisions, except those of records with pending events.
     #[wasm_bindgen(js_name = removeRevisions)]
     pub fn remove_revisions(&self, sql: JsSql, collection: String) -> Promise {
-        let store = self.0;
+        let store = self.0.clone();
         promise(async move {
             store.remove_revisions(&sql, &collection).await?;
             Ok(JsValue::UNDEFINED)

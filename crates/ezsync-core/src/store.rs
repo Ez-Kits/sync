@@ -3,7 +3,9 @@
 //! for SQLite and Postgres, with the same tables the TypeScript adapters create, so a database
 //! written by them opens unchanged.
 
+use alloc::collections::BTreeSet;
 use alloc::format;
+use alloc::rc::Rc;
 use alloc::string::String;
 use alloc::vec::Vec;
 
@@ -12,6 +14,7 @@ use crate::host::{Dialect, Executor, HostError, Param, Row};
 use crate::key::{coerce_record_id, RecordKey};
 use crate::value::{Map, Value};
 use crate::SCHEMA_VERSION;
+use core::cell::Cell;
 
 /// How long the id of an appended event is kept, counted from its `createdAt` to the newest
 /// appended event's: far longer than a commit retry can take.
@@ -82,11 +85,28 @@ pub struct SkippedEvent {
     pub event: Event,
 }
 
-/// Reads and writes the `ez_sync_*` tables through an [`Executor`].
-#[derive(Clone, Copy, Debug)]
+/// Reads and writes the `ez_sync_*` tables through an [`Executor`]. Clones share their state.
+#[derive(Clone, Debug)]
 pub struct Store {
     dialect: Dialect,
+    /// The newest event time applied ids were last pruned at.
+    pruned_at: Rc<Cell<Option<i64>>>,
 }
+
+/// What a statement of [`Store::append_plan`] binds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AppendRows {
+    /// For each of these events: id, type, collection, data (JSON text), record id, created
+    /// at. A delete's data is `{"id": <primary key>}`.
+    Events(core::ops::Range<usize>),
+    /// For each of these events: id, created at.
+    Applied(core::ops::Range<usize>),
+    /// The one parameter: applied ids before this time go.
+    Prune(i64),
+}
+
+/// How often [`Store::append_events`] prunes applied ids, in milliseconds of event time.
+pub const APPLIED_EVENT_PRUNE_INTERVAL_MS: i64 = 60 * 60 * 1000;
 
 fn corrupt(table: &str) -> HostError {
     HostError(format!("ez_sync: unreadable row in {table}"))
@@ -122,7 +142,10 @@ const SKIPPED: &str = "ez_sync_skipped_remote_events";
 impl Store {
     /// A store writing `dialect`.
     pub fn new(dialect: Dialect) -> Store {
-        Store { dialect }
+        Store {
+            dialect,
+            pruned_at: Rc::new(Cell::new(None)),
+        }
     }
 
     /// The dialect.
@@ -215,74 +238,118 @@ impl Store {
     }
 
     /// Append events in commit order, recording each id as applied, and prune applied ids past
-    /// [`APPLIED_EVENT_RETENTION_MS`] from the newest event.
+    /// [`APPLIED_EVENT_RETENTION_MS`] from the newest event: the first time, then once the
+    /// newest event is [`APPLIED_EVENT_PRUNE_INTERVAL_MS`] past the last prune.
     pub async fn append_events(
         &self,
         ex: &dyn Executor,
         events: &[StoredEvent],
     ) -> Result<(), HostError> {
-        let Some(newest) = events.iter().map(|event| event.created_at).max() else {
-            return Ok(());
-        };
-        for chunk in events.chunks(MAX_PARAMS / 6) {
-            let mut values = Vec::new();
-            let mut params = Vec::new();
-            for event in chunk {
-                let n = params.len();
-                values.push(format!(
-                    "({}, {}, {}, {}, {}, {})",
-                    self.param(n + 1),
-                    self.param(n + 2),
-                    self.param(n + 3),
-                    self.json_param(n + 4),
-                    self.param(n + 5),
-                    self.param(n + 6)
-                ));
-                let data = match &event.op {
-                    Op::Create(data) | Op::Update(data) => data.clone(),
-                    Op::Delete(id) => {
-                        Value::Object([("id", id.clone())].into_iter().collect::<Map>())
-                    }
-                };
-                params.extend([
-                    event.id.as_str().into(),
-                    event.op.type_name().into(),
-                    event.collection.as_str().into(),
-                    Param::Text(data.to_json()),
-                    event.record_id.as_str().into(),
-                    Param::Int(event.created_at),
-                ]);
-            }
-            let insert = format!(
-                "INSERT INTO ez_sync_events (id, type, collection, data, \"recordId\", \"createdAt\") VALUES {}",
-                values.join(", ")
-            );
-            ex.query(&insert, &params).await?;
-        }
-        let prune = format!(
-            "DELETE FROM ez_sync_applied_events WHERE \"appliedAt\" < {}",
-            self.param(1)
-        );
-        ex.query(&prune, &[Param::Int(newest - APPLIED_EVENT_RETENTION_MS)])
-            .await?;
-        for chunk in events.chunks(MAX_PARAMS / 2) {
-            let mut values = Vec::new();
-            let mut params = Vec::new();
-            for event in chunk {
-                values.push(format!(
-                    "({}, {})",
-                    self.param(params.len() + 1),
-                    self.param(params.len() + 2)
-                ));
-                params.extend([event.id.as_str().into(), Param::Int(event.created_at)]);
-            }
-            let insert = format!(
-                "INSERT INTO ez_sync_applied_events (\"eventId\", \"appliedAt\") VALUES {}",
-                values.join(", ")
-            );
-            ex.query(&insert, &params).await?;
+        for (sql, params) in self.append_statements(events) {
+            ex.query(&sql, &params).await?;
         }
         Ok(())
+    }
+
+    /// The statements of [`Store::append_events`], in order.
+    pub fn append_statements(&self, events: &[StoredEvent]) -> Vec<(String, Vec<Param>)> {
+        let Some(newest) = events.iter().map(|event| event.created_at).max() else {
+            return Vec::new();
+        };
+        self.append_plan(events.len(), newest)
+            .into_iter()
+            .map(|(sql, rows)| {
+                let params = match rows {
+                    AppendRows::Events(range) => events[range]
+                        .iter()
+                        .flat_map(|event| {
+                            let data = match &event.op {
+                                Op::Create(data) | Op::Update(data) => data.clone(),
+                                Op::Delete(id) => {
+                                    Value::Object([("id", id.clone())].into_iter().collect::<Map>())
+                                }
+                            };
+                            [
+                                event.id.as_str().into(),
+                                event.op.type_name().into(),
+                                event.collection.as_str().into(),
+                                Param::Text(data.to_json()),
+                                event.record_id.as_str().into(),
+                                Param::Int(event.created_at),
+                            ]
+                        })
+                        .collect(),
+                    AppendRows::Applied(range) => events[range]
+                        .iter()
+                        .flat_map(|event| [event.id.as_str().into(), Param::Int(event.created_at)])
+                        .collect(),
+                    AppendRows::Prune(before) => alloc::vec![Param::Int(before)],
+                };
+                (sql, params)
+            })
+            .collect()
+    }
+
+    /// The statements that append `count` events, newest written at `newest`, without their
+    /// values, for a host that binds them itself (see [`AppendRows`]). Pruning counts as done
+    /// once planned.
+    pub fn append_plan(&self, count: usize, newest: i64) -> Vec<(String, AppendRows)> {
+        let mut plan = Vec::new();
+        let chunks = |size: usize| {
+            (0..count)
+                .step_by(size)
+                .map(move |from| from..(from + size).min(count))
+        };
+        for range in chunks(MAX_PARAMS / 6) {
+            let values: Vec<String> = (0..range.len())
+                .map(|row| {
+                    let n = row * 6;
+                    format!(
+                        "({}, {}, {}, {}, {}, {})",
+                        self.param(n + 1),
+                        self.param(n + 2),
+                        self.param(n + 3),
+                        self.json_param(n + 4),
+                        self.param(n + 5),
+                        self.param(n + 6)
+                    )
+                })
+                .collect();
+            plan.push((
+                format!(
+                    "INSERT INTO ez_sync_events (id, type, collection, data, \"recordId\", \"createdAt\") VALUES {}",
+                    values.join(", ")
+                ),
+                AppendRows::Events(range),
+            ));
+        }
+        let due = self
+            .pruned_at
+            .get()
+            .is_none_or(|at| newest - at >= APPLIED_EVENT_PRUNE_INTERVAL_MS);
+        if due {
+            plan.push((
+                format!(
+                    "DELETE FROM ez_sync_applied_events WHERE \"appliedAt\" < {}",
+                    self.param(1)
+                ),
+                AppendRows::Prune(newest - APPLIED_EVENT_RETENTION_MS),
+            ));
+            self.pruned_at.set(Some(newest));
+        }
+        for range in chunks(MAX_PARAMS / 2) {
+            let values: Vec<String> = (0..range.len())
+                .map(|row| format!("({}, {})", self.param(row * 2 + 1), self.param(row * 2 + 2)))
+                .collect();
+            plan.push((
+                format!(
+                    "INSERT INTO ez_sync_applied_events (\"eventId\", \"appliedAt\") VALUES {}",
+                    values.join(", ")
+                ),
+                AppendRows::Applied(range),
+            ));
+        }
+        plan
     }
 
     /// Whether an event with this id was appended, even if acknowledged since.
@@ -313,6 +380,25 @@ impl Store {
             .await?
             .iter()
             .map(read_event)
+            .collect()
+    }
+
+    /// The records with pending events, as [`RecordKey::to_key_string`].
+    pub async fn pending_records(&self, ex: &dyn Executor) -> Result<BTreeSet<String>, HostError> {
+        let rows = ex
+            .query(
+                "SELECT DISTINCT collection, \"recordId\" FROM ez_sync_events",
+                &[],
+            )
+            .await?;
+        rows.iter()
+            .map(|row| {
+                let [collection, record_id] = cells(row, EVENTS)?;
+                Ok(
+                    RecordKey::new(text(collection, EVENTS)?, text(record_id, EVENTS)?)
+                        .to_key_string(),
+                )
+            })
             .collect()
     }
 
@@ -681,6 +767,21 @@ mod tests {
         .unwrap();
         assert!(!block_on(store.has_applied_event(&db, "e1")).unwrap());
         assert!(block_on(store.has_applied_event(&db, "e4")).unwrap());
+
+        // Then at most once an hour of event time.
+        let late = 10 + APPLIED_EVENT_RETENTION_MS + 1;
+        block_on(store.append_events(&db, &[event("e5", "5", Op::Delete(5.0.into()), 5)])).unwrap();
+        block_on(store.append_events(&db, &[event("e6", "6", Op::Delete(6.0.into()), late + 1)]))
+            .unwrap();
+        assert!(block_on(store.has_applied_event(&db, "e5")).unwrap());
+        let next = late + APPLIED_EVENT_PRUNE_INTERVAL_MS;
+        block_on(
+            store
+                .clone()
+                .append_events(&db, &[event("e7", "7", Op::Delete(7.0.into()), next)]),
+        )
+        .unwrap();
+        assert!(!block_on(store.has_applied_event(&db, "e5")).unwrap());
     }
 
     #[test]
@@ -830,6 +931,22 @@ mod tests {
         assert!(
             block_on(store.pending_keys(&answer(vec![vec!["e".into(), Value::Null]]))).is_err()
         );
+        for row in [
+            vec!["t".into()],
+            vec![Value::Null, "1".into()],
+            vec!["t".into(), Value::Null],
+        ] {
+            assert!(block_on(store.pending_records(&answer(vec![row]))).is_err());
+        }
+        let records = block_on(store.pending_records(&answer(vec![vec!["t".into(), "1".into()]])));
+        assert_eq!(
+            records.unwrap().into_iter().collect::<Vec<_>>(),
+            ["t\u{0}1"]
+        );
+        assert!(
+            block_on(store.pending_records(&Recorder::answering(vec![Err("closed".into())])))
+                .is_err()
+        );
         let short_meta = Recorder::answering(vec![Ok(vec![]), Ok(vec![vec![]])]);
         assert!(block_on(store.initialize(&short_meta)).is_err());
         assert!(
@@ -874,11 +991,8 @@ mod tests {
         let key = RecordKey::new("t", "1");
         let fail = || Recorder::answering(vec![Err("closed".into())]);
         let fail_second = || Recorder::answering(vec![Ok(vec![]), Err("closed".into())]);
-        let fail_third = || Recorder::answering(vec![Ok(vec![]), Ok(vec![]), Err("closed".into())]);
         let create = [event("e", "1", Op::Create(Value::Null), 1)];
         assert!(block_on(store.append_events(&fail(), &create)).is_err());
-        assert!(block_on(store.append_events(&fail_second(), &create)).is_err());
-        assert!(block_on(store.append_events(&fail_third(), &create)).is_err());
         assert!(block_on(store.has_applied_event(&fail(), "e")).is_err());
         assert!(block_on(store.pending_events(&fail(), Scope::All)).is_err());
         assert!(block_on(store.pending_keys(&fail())).is_err());

@@ -6,7 +6,17 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vite-plus/test";
-import { Engine, Store, TestHost, keyString, pglite, sqljs, type Row, type Sink } from "./host.ts";
+import {
+  Engine,
+  Store,
+  TestHost,
+  appendEvents,
+  keyString,
+  pglite,
+  sqljs,
+  type Row,
+  type Sink,
+} from "./host.ts";
 
 type ChangeType = "create" | "update" | "delete";
 interface RemoteChange {
@@ -145,7 +155,8 @@ async function run(
         recordId,
         type === "delete" ? undefined : type === "create" ? fields : { ...current, ...fields },
       );
-      await store.appendEvents(
+      await appendEvents(
+        store,
         host,
         JSON.stringify([
           {
