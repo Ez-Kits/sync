@@ -241,14 +241,17 @@ pub struct Acknowledger {
 impl Acknowledger {
     /// Remove events the server durably accepted from the outbox. A failure fails the push,
     /// which is retried.
-    pub async fn acknowledge(&self, events: &[Event]) -> Result<(), HostError> {
-        match self.inner.remove_from_outbox(events).await {
-            Ok(_) => Ok(()),
-            Err(error) => {
-                self.failed.replace(Some(error.clone()));
-                Err(error)
+    // Boxed here so the future is compiled once, in this crate.
+    pub fn acknowledge<'a>(&'a self, events: &'a [Event]) -> HostFuture<'a, ()> {
+        Box::pin(async move {
+            match self.inner.remove_from_outbox(events).await {
+                Ok(_) => Ok(()),
+                Err(error) => {
+                    self.failed.replace(Some(error.clone()));
+                    Err(error)
+                }
             }
-        }
+        })
     }
 }
 
@@ -358,15 +361,11 @@ impl Engine {
     }
 
     /// Create the `ez_sync_*` tables when missing.
-    pub async fn initialize(&self) -> Result<(), HostError> {
+    pub fn initialize(&self) -> HostFuture<'_, ()> {
         let store = self.0.store;
-        self.0
-            .config
-            .db
-            .transaction(Box::new(move |tx| {
-                Box::pin(async move { store.initialize(tx.sql()).await })
-            }))
-            .await
+        self.0.config.db.transaction(Box::new(move |tx| {
+            Box::pin(async move { store.initialize(tx.sql()).await })
+        }))
     }
 
     /// The index of the channel that syncs `collection`.
@@ -414,29 +413,27 @@ impl Engine {
     /// Remove a parked write from the outbox, as if acknowledged, and push what its record held
     /// back. Does nothing when it is no longer parked. Fails, keeping it, when this context may
     /// no longer write.
-    pub async fn discard(&self, event_id: &str) -> Result<(), HostError> {
-        let Some(parked) = self.0.state.borrow().parked.get(event_id).cloned() else {
-            return Ok(());
-        };
-        if !self
-            .0
-            .remove_from_outbox(core::slice::from_ref(&parked.event))
-            .await?
-        {
-            return Err(
-                "This context no longer leads the database: the event stays in the outbox.".into(),
-            );
-        }
-        if let Some(channel) = self
-            .0
-            .config
-            .channels
-            .iter()
-            .position(|channel| channel.name == parked.queue)
-        {
-            self.0.schedule_push(channel);
-        }
-        Ok(())
+    pub fn discard<'a>(&'a self, event_id: &'a str) -> HostFuture<'a, ()> {
+        Box::pin(async move {
+            let Some(parked) = self.0.state.borrow().parked.get(event_id).cloned() else {
+                return Ok(());
+            };
+            if !self
+                .0
+                .remove_from_outbox(core::slice::from_ref(&parked.event))
+                .await?
+            {
+                return Err(
+                    "This context no longer leads the database: the event stays in the outbox."
+                        .into(),
+                );
+            }
+            let channels = self.0.config.channels.iter().enumerate();
+            for (channel, _) in channels.filter(|(_, channel)| channel.name == parked.queue) {
+                self.0.schedule_push(channel);
+            }
+            Ok(())
+        })
     }
 }
 
@@ -752,21 +749,21 @@ impl Inner {
         rejections: &'a mut Vec<HostError>,
     ) -> LocalFuture<'a, Result<bool, HostError>> {
         Box::pin(async move {
-            match self.push_once(channel, &events).await {
+            let events = match self.push_once(channel, &events).await {
                 Ok(()) => return Ok(true),
                 Err(PushError::Conflict(server)) => {
                     self.resolve_push_conflict(channel, server).await?;
                     return Ok(false);
                 }
                 Err(PushError::Failed(error)) => return Err(error),
-                Err(PushError::Rejected(error)) if events.len() == 1 => {
-                    let (event, record) =
-                        events.into_iter().next().unwrap_or_else(|| unreachable!());
-                    self.park(channel, event, record, error, rejections);
-                    return Ok(true);
-                }
-                Err(PushError::Rejected(_)) => {}
-            }
+                Err(PushError::Rejected(error)) => match <[_; 1]>::try_from(events) {
+                    Ok([(event, record)]) => {
+                        self.park(channel, event, record, error, rejections);
+                        return Ok(true);
+                    }
+                    Err(events) => events,
+                },
+            };
             // A provider stops at the refused write; what it acknowledged has left the outbox.
             let remaining = self.pending_among(&events).await?;
             let middle = split_point(remaining.len());
@@ -910,14 +907,18 @@ impl Inner {
             return Ok(());
         }
         let applied = RefCell::new(Vec::new());
-        let (this, server_ref, applied_ref) = (&**self, &server, &applied);
+        let records = RefCell::new(Vec::new());
+        let (this, server_ref, applied_ref, records_ref) = (&**self, &server, &applied, &records);
         self.config
             .db
             .transaction(Box::new(move |tx| {
                 Box::pin(async move {
                     applied_ref.borrow_mut().clear();
+                    records_ref.borrow_mut().clear();
                     for event in server_ref {
-                        let (resolved, _) = this.reconcile(&tx, event.clone(), None, true).await?;
+                        let (resolved, _, record) =
+                            this.reconcile(&tx, event.clone(), None, true).await?;
+                        records_ref.borrow_mut().push(record.to_key_string());
                         if let Some(resolved) = resolved {
                             tx.apply(&resolved).await?;
                             applied_ref.borrow_mut().push(resolved);
@@ -927,10 +928,7 @@ impl Inner {
                 })
             }))
             .await?;
-        let mut records = Vec::new();
-        for event in &server {
-            records.push(self.record_of(event)?.to_key_string());
-        }
+        let records = records.into_inner();
         let records: Vec<&str> = records.iter().map(String::as_str).collect();
         self.state.borrow_mut().parked.forget_records(&records);
         self.observer().outbox_changed();
@@ -1030,7 +1028,8 @@ impl Inner {
     // ---- reconcile ----
 
     /// Reconcile a pulled (or push-refused) event with the record's pending writes, in `tx`.
-    /// Resolves the event to apply, if any, and whether the outbox gained a write to push.
+    /// Resolves the event to apply, if any, whether the outbox gained a write to push, and the
+    /// record.
     /// `skipped` holds the record key strings with a stored skipped event, kept up to date.
     async fn reconcile(
         &self,
@@ -1038,7 +1037,7 @@ impl Inner {
         remote: Event,
         skipped: Option<&RefCell<BTreeSet<String>>>,
         push_conflict: bool,
-    ) -> Result<(Option<Event>, bool), HostError> {
+    ) -> Result<(Option<Event>, bool, RecordKey), HostError> {
         let sql = tx.sql();
         let key = self.event_key(&remote)?;
         let config = self.key_config(&remote.collection);
@@ -1112,7 +1111,7 @@ impl Inner {
             };
             self.store.append_events(sql, &[event]).await?;
         }
-        Ok((plan.apply, plan.needs_push))
+        Ok((plan.apply, plan.needs_push, record))
     }
 
     // ---- pull ----
@@ -1125,7 +1124,7 @@ impl Inner {
 
     /// Open a new pull stream from the saved checkpoints.
     async fn connect(self: Rc<Inner>, channel: usize) {
-        let (stream, previous) = {
+        let stream = {
             let mut state = self.state.borrow_mut();
             if state.channels[channel].session.is_none() || state.channels[channel].connecting {
                 return;
@@ -1135,11 +1134,8 @@ impl Inner {
             let ch = &mut state.channels[channel];
             ch.connecting = true;
             ch.stream = Some(stream);
-            (stream, ch.subscription.take())
+            stream
         };
-        if let Some(previous) = previous {
-            previous.close();
-        }
         let config = &self.config.channels[channel];
         self.report(&config.collections, &PullEvent::Started);
         let opened = self.open_stream(channel, stream).await;
@@ -1383,7 +1379,7 @@ impl Inner {
                             .collect(),
                     );
                     for event in changes {
-                        let (resolved, push) = this
+                        let (resolved, push, _) = this
                             .reconcile(&tx, event.clone(), Some(&keys), false)
                             .await?;
                         if push {

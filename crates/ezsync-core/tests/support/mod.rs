@@ -44,6 +44,22 @@ pub struct Runtime {
 
 struct Sleep(Rc<RefCell<Timer>>);
 
+/// Pending once, then ready: lets other tasks run.
+#[derive(Default)]
+pub struct YieldNow(bool);
+
+impl Future for YieldNow {
+    type Output = ();
+    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
+        if self.0 {
+            return Poll::Ready(());
+        }
+        self.0 = true;
+        cx.waker().wake_by_ref();
+        Poll::Pending
+    }
+}
+
 impl Future for Sleep {
     type Output = ();
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
@@ -75,6 +91,26 @@ impl Runtime {
             let task = self.tasks.borrow_mut()[id].take();
             let Some(mut task) = task else { continue };
             ran = true;
+            let waker = Waker::from(Arc::new(TaskWaker {
+                id,
+                ready: self.ready.clone(),
+            }));
+            if task
+                .as_mut()
+                .poll(&mut Context::from_waker(&waker))
+                .is_pending()
+            {
+                self.tasks.borrow_mut()[id] = Some(task);
+            }
+        }
+    }
+
+    /// Poll the tasks ready now once, without moving time.
+    pub fn step(&self) {
+        let ready: Vec<usize> = self.ready.lock().unwrap().drain(..).collect();
+        for id in ready {
+            let task = self.tasks.borrow_mut()[id].take();
+            let Some(mut task) = task else { continue };
             let waker = Waker::from(Arc::new(TaskWaker {
                 id,
                 ready: self.ready.clone(),
@@ -162,6 +198,12 @@ pub struct Db {
     pub rows: RefCell<BTreeMap<String, Value>>,
     /// Make the next transactions fail, for error paths.
     pub fail_transactions: Cell<u32>,
+    /// Host calls (queries, row reads and writes, transactions) made so far.
+    pub calls: Cell<u64>,
+    /// The host call that fails, counted from 0, for fault sweeps.
+    pub fail_at: Cell<Option<u64>>,
+    /// Queries yield once before answering, so other tasks run in between.
+    pub yielding: Cell<bool>,
 }
 
 fn sqlite_value(value: rusqlite::types::ValueRef<'_>) -> Value {
@@ -181,10 +223,24 @@ impl Db {
             conn: rusqlite::Connection::open_in_memory().unwrap(),
             rows: RefCell::default(),
             fail_transactions: Cell::new(0),
+            calls: Cell::new(0),
+            fail_at: Cell::new(None),
+            yielding: Cell::new(false),
         })
     }
 
+    /// Count a host call; fails the one `fail_at` names.
+    pub fn call(&self) -> Result<(), HostError> {
+        let call = self.calls.get();
+        self.calls.set(call + 1);
+        if self.fail_at.get() == Some(call) {
+            return Err(HostError(format!("injected failure at call {call}")));
+        }
+        Ok(())
+    }
+
     fn run(&self, sql: &str, params: &[Param]) -> Result<Vec<Row>, HostError> {
+        self.call()?;
         let fail = |error: rusqlite::Error| HostError(error.to_string());
         let mut statement = self.conn.prepare(sql).map_err(fail)?;
         let columns = statement.column_count();
@@ -220,7 +276,12 @@ impl Db {
 
 impl Executor for Db {
     fn query<'a>(&'a self, sql: &'a str, params: &'a [Param]) -> HostFuture<'a, Vec<Row>> {
-        Box::pin(async move { self.run(sql, params) })
+        Box::pin(async move {
+            if self.yielding.get() {
+                YieldNow::default().await;
+            }
+            self.run(sql, params)
+        })
     }
 }
 
@@ -233,6 +294,7 @@ impl Transaction for Tx {
 
     fn apply<'a>(&'a self, event: &'a Event) -> HostFuture<'a, ()> {
         Box::pin(async move {
+            self.0.call()?;
             let mut rows = self.0.rows.borrow_mut();
             match &event.op {
                 Op::Delete(id) => {
@@ -254,7 +316,10 @@ impl Transaction for Tx {
     }
 
     fn get<'a>(&'a self, _collection: &'a str, key: &'a Value) -> HostFuture<'a, Option<Value>> {
-        Box::pin(async move { Ok(self.0.rows.borrow().get(&Db::key_string(key)).cloned()) })
+        Box::pin(async move {
+            self.0.call()?;
+            Ok(self.0.rows.borrow().get(&Db::key_string(key)).cloned())
+        })
     }
 }
 
@@ -268,6 +333,7 @@ impl Database for DbHandle {
 
     fn transaction<'a>(&'a self, mut body: TxBody<'a>) -> HostFuture<'a, ()> {
         Box::pin(async move {
+            self.0.call()?;
             if self.0.fail_transactions.get() > 0 {
                 self.0
                     .fail_transactions

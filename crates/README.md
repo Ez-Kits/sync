@@ -22,13 +22,16 @@ EzSync's sync engine, rewritten in Rust so one implementation serves the browser
 | `pull_state`    | Each collection's pull state, as `SyncClient.pullState` reports it                                                          |
 | `pending`       | The pending write counts of `getPendingWrites`                                                                              |
 | `policy`        | The built-in conflict policies for native apps                                                                              |
+| `host`          | What the engine needs from its host: the SQL dialect and an executor for the `ez_sync_*` statements                         |
+| `store`         | The `ez_sync_*` tables in SQLite and Postgres: outbox, applied events, checkpoints, skipped events, revisions               |
+| `engine`        | The sync engine: serialized and retried pushes, parked writes, checkpointed pull transactions, reconnecting streams         |
 
 ## Conformance suite
 
 `ezsync-conformance/scenarios/*.json` describe sync behaviour as steps and expected state: local writes, pulled batches, pushes against a scripted server, parking, revisions and conflicts. The format is documented on the types in `ezsync-conformance/src/lib.rs`.
 
 - The TypeScript core runs every scenario in `packages/client-core/tests/conformance.test.ts`, once per adapter scope (client-level and collection-level adapter).
-- The Rust core runs them from its own tests once its engine exists.
+- The Rust core runs every scenario in `ezsync-core/tests/conformance.rs`, in both scopes, on SQLite. `ezsync-core/tests/engine.rs` covers what the scenarios do not reach: stream failures, retries, leadership loss and a sweep that fails every host call of a workflow in turn.
 
 Change a scenario only when the behaviour is meant to change, in the same PR as the change.
 
