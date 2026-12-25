@@ -5,13 +5,12 @@ import {
   type CheckpointSerializer,
   type CollectionConfig,
   type CollectionConfigMap,
-  type ILocalChangeStore,
   type SyncAdapterFor,
-  type SkippedRemoteEvent,
   type SyncClient,
   type SyncClientConfig,
 } from "../../src";
 import type * as PublicAPI from "../../src";
+import type { ILocalChangeStore, SkippedRemoteEvent } from "../../src/local-change-store";
 import { collections, db, store, type Checkpoint, type Collections, type DB } from "./fixtures";
 
 test("checkpoints are serialized with a typed `checkpoint` option, JSON by default", () => {

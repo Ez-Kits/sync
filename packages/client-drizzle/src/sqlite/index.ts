@@ -2,125 +2,18 @@ import type { CollectionConfigMap, DBExecutor } from "@ez-kits/sync-client-core"
 import type { AnyRelations } from "drizzle-orm";
 // Deep import: the driver entry point would pull in sql.js.
 import { sqlJsCodecs } from "drizzle-orm/sql-js/codecs";
-import {
-  index,
-  integer,
-  primaryKey,
-  sqliteTable,
-  text,
-  type DrizzleSQLiteConfig,
-} from "drizzle-orm/sqlite-core";
+import type { DrizzleSQLiteConfig } from "drizzle-orm/sqlite-core";
 import {
   drizzle,
   type SqliteProxyExecutors,
   type SqliteRemoteDatabase,
 } from "drizzle-orm/sqlite-proxy";
 import type { BuildRelationsFromCollections, BuildSchemaFromCollections } from "../collection";
-import { createDrizzleLocalChangeStore } from "../create-drizzle-local-change-store";
 import {
   createDrizzleProxyDBAdapter,
   type DrizzleProxyDBAdapterConfig,
 } from "../create-drizzle-proxy-db-adapter";
-import { initializeLocalChangeSchema, type LocalChangeSchemaScripts } from "../local-change-schema";
 import type { DrizzleDBAdapter } from "../types";
-
-// Columns are named explicitly so a `casing` option cannot rename them.
-
-/**
- * Outbox, applied-event, checkpoint, skipped-event and revision tables of SQLite
- * storages, created by the adapter itself. `seq` is assigned on insert, so pending events follow commit
- * order.
- */
-export const sqliteLocalChangeTables = {
-  events: sqliteTable(
-    "ez_sync_events",
-    {
-      seq: integer("seq").primaryKey({ autoIncrement: true }),
-      id: text("id").notNull().unique(),
-      type: text("type").notNull(),
-      collection: text("collection").notNull(),
-      data: text("data", { mode: "json" }),
-      recordId: text("recordId").notNull(),
-      createdAt: integer("createdAt").notNull(),
-    },
-    (table) => [
-      index("ez_sync_events_collection_seq").on(table.collection, table.seq),
-      index("ez_sync_events_record").on(table.collection, table.recordId),
-    ],
-  ),
-  appliedEvents: sqliteTable(
-    "ez_sync_applied_events",
-    {
-      eventId: text("eventId").primaryKey(),
-      appliedAt: integer("appliedAt").notNull(),
-    },
-    (table) => [index("ez_sync_applied_events_applied_at").on(table.appliedAt)],
-  ),
-  checkpoints: sqliteTable("ez_sync_checkpoints", {
-    collection: text("collection").primaryKey(),
-    value: text("value").notNull(),
-  }),
-  skippedRemoteEvents: sqliteTable(
-    "ez_sync_skipped_remote_events",
-    {
-      collection: text("collection").notNull(),
-      recordId: text("recordId").notNull(),
-      event: text("event", { mode: "json" }).notNull(),
-    },
-    (table) => [primaryKey({ columns: [table.collection, table.recordId] })],
-  ),
-  revisions: sqliteTable(
-    "ez_sync_revisions",
-    {
-      collection: text("collection").notNull(),
-      recordId: text("recordId").notNull(),
-      rev: integer("rev").notNull(),
-    },
-    (table) => [primaryKey({ columns: [table.collection, table.recordId] })],
-  ),
-};
-
-/** Creates {@link sqliteLocalChangeTables}; run by the store's `initialize`. */
-const SQLITE_LOCAL_CHANGE_SCHEMA: LocalChangeSchemaScripts = {
-  createMeta:
-    "CREATE TABLE IF NOT EXISTS ez_sync_meta (key TEXT PRIMARY KEY NOT NULL, value INTEGER NOT NULL)",
-  create: `
-CREATE TABLE IF NOT EXISTS ez_sync_events (
-  seq INTEGER PRIMARY KEY AUTOINCREMENT,
-  id TEXT NOT NULL UNIQUE,
-  type TEXT NOT NULL,
-  collection TEXT NOT NULL,
-  data TEXT,
-  recordId TEXT NOT NULL,
-  createdAt INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS ez_sync_events_collection_seq ON ez_sync_events (collection, seq);
-CREATE INDEX IF NOT EXISTS ez_sync_events_record ON ez_sync_events (collection, recordId);
-DROP TABLE IF EXISTS ez_sync_dirty_records;
-CREATE TABLE IF NOT EXISTS ez_sync_applied_events (
-  eventId TEXT PRIMARY KEY NOT NULL,
-  appliedAt INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS ez_sync_applied_events_applied_at
-  ON ez_sync_applied_events (appliedAt);
-CREATE TABLE IF NOT EXISTS ez_sync_checkpoints (
-  collection TEXT PRIMARY KEY NOT NULL,
-  value TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS ez_sync_skipped_remote_events (
-  collection TEXT NOT NULL,
-  recordId TEXT NOT NULL,
-  event TEXT NOT NULL,
-  PRIMARY KEY (collection, recordId)
-);
-CREATE TABLE IF NOT EXISTS ez_sync_revisions (
-  collection TEXT NOT NULL,
-  recordId TEXT NOT NULL,
-  rev INTEGER NOT NULL,
-  PRIMARY KEY (collection, recordId)
-);
-`,
-};
 
 /** Drizzle options of SQLite adapters. `codecs` default to Drizzle's sql.js codecs. */
 export type DrizzleSqliteOptions<TRelations extends AnyRelations> = Omit<
@@ -150,7 +43,7 @@ export function sqliteProxyExecutors(executor: DBExecutor): SqliteProxyExecutors
 
 /**
  * A Drizzle adapter for SQLite storages (sql.js, SQLite WASM), through
- * `drizzle-orm/sqlite-proxy`. The outbox lives in {@link sqliteLocalChangeTables}.
+ * `drizzle-orm/sqlite-proxy`.
  */
 export function createDrizzleSqliteDBAdapter<
   C extends CollectionConfigMap,
@@ -166,12 +59,6 @@ export function createDrizzleSqliteDBAdapter<
         ...drizzleOptions,
         relations,
         codecs: drizzleOptions.codecs ?? sqlJsCodecs,
-      }),
-    createLocalChangeStore: (db, dbStorage) =>
-      createDrizzleLocalChangeStore({
-        db,
-        tables: sqliteLocalChangeTables,
-        initialize: () => initializeLocalChangeSchema(dbStorage, SQLITE_LOCAL_CHANGE_SCHEMA),
       }),
   });
 }

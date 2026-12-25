@@ -16,7 +16,8 @@
   },
   "files": [
     "dist",
-    "docs"
+    "docs",
+    "wasm/ezsync_wasm_bg.wasm"
   ],
   "type": "module",
   "exports": {
@@ -37,7 +38,9 @@
   },
   "devDependencies": {
     "@types/node": "^25.5.0",
+    "@types/sql.js": "catalog:",
     "@typescript/native-preview": "catalog:",
+    "sql.js": "catalog:",
     "typescript": "catalog:",
     "vite-plus": "catalog:"
   }

@@ -1,3 +1,4 @@
+import { DurableObject } from "cloudflare:workers";
 import {
   readSubprotocolToken,
   routeSyncRequest,
@@ -12,6 +13,7 @@ declare global {
     interface Env {
       E2E_SYNC: DurableObjectNamespace<E2ESyncObject>;
       POKE_SYNC: DurableObjectNamespace<PokeSyncObject>;
+      DEVICE_DATABASE: DurableObjectNamespace<DeviceDatabase>;
     }
     interface GlobalProps {
       mainModule: typeof import("./worker.ts");
@@ -73,6 +75,18 @@ export class E2ESyncObject extends SyncDurableObject<Cloudflare.Env> {
 /** Small messages, so a commit of a few long rows reaches live sockets as a `poke`. */
 export class PokeSyncObject extends E2ESyncObject {
   override maxMessageBytes = 4_000;
+}
+
+/**
+ * A test device's local SQLite database, where its sync client keeps its outbox. Statements
+ * of a transaction run one after another without `BEGIN`: nothing here rolls back.
+ */
+export class DeviceDatabase extends DurableObject<Cloudflare.Env> {
+  async exec(sql: string, params: unknown[], rowMode: "array" | "object" = "array") {
+    if (/^\s*(BEGIN|COMMIT|ROLLBACK)\b/i.test(sql)) return [] as unknown[];
+    const cursor = this.ctx.storage.sql.exec(sql, ...params);
+    return (rowMode === "object" ? cursor.toArray() : [...cursor.raw()]) as unknown[];
+  }
 }
 
 /** The app's Worker: verifies the token, then routes to the user's object; `/poke/…` to the small one. */

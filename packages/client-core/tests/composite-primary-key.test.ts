@@ -59,8 +59,8 @@ test("recordIdOf keeps single keys as strings and encodes composite keys as a JS
 });
 
 test("collection runtime writes composite keys to the outbox", async () => {
-  const db = makeDb();
   const store = atomicMemoryStore();
+  const db = makeDb(undefined, store);
   const runtime = new CollectionRuntime(
     { ...composite, adapterConfig: {} } as never,
     {
@@ -88,7 +88,11 @@ test("sync handler matches pulled composite events to pending writes and reads t
   class Harness extends BaseSyncHandler<any, any, any> {
     protected requestPush() {}
     resolve(event: any) {
-      return this.resolveRemoteEvent(event, { operations: this.config.db, native: undefined });
+      return this.resolveRemoteEvent(event, {
+        operations: this.config.db,
+        native: undefined,
+        sql: undefined as never,
+      });
     }
   }
   const resolveConflict = vi.fn(() => "local" as const);

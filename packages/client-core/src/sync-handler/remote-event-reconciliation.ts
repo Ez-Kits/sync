@@ -72,24 +72,24 @@ export async function reconcileRemoteEvent<C extends CollectionConfigMap>(
   const { recordId } = key;
   const skippedKey = recordKeyString(key);
   const { store, resolveConflict: resolver } = reconciliation;
-  const { native, operations } = context;
+  const { sql, operations } = context;
   const rememberSkipped = async () => {
-    await store.upsertSkippedRemoteEvent({ ...key, event }, native);
+    await store.upsertSkippedRemoteEvent({ ...key, event }, sql);
     skippedKeys?.add(skippedKey);
   };
   const forgetSkipped = async () => {
     if (skippedKeys && !skippedKeys.delete(skippedKey)) return;
-    await store.removeSkippedRemoteEvents([key], native);
+    await store.removeSkippedRemoteEvents([key], sql);
   };
   const { rev } = event;
-  const storedRev = rev === undefined ? 0 : ((await store.getRevision(key, native)) ?? 0);
+  const storedRev = rev === undefined ? 0 : ((await store.getRevision(key, sql)) ?? 0);
   if (rev !== undefined && (pushConflict ? rev === storedRev : rev <= storedRev)) {
     return { needsPush: false };
   }
   const storeRev = async () => {
-    if (rev !== undefined) await store.upsertRevision({ ...key, rev }, native);
+    if (rev !== undefined) await store.upsertRevision({ ...key, rev }, sql);
   };
-  const pending = await store.getPendingEvents(key, native);
+  const pending = await store.getPendingEvents(key, sql);
   if (pending.length === 0) {
     await forgetSkipped();
     await storeRev();
@@ -126,14 +126,14 @@ export async function reconcileRemoteEvent<C extends CollectionConfigMap>(
 
   await store.deleteEvents(
     pending.map(({ id }) => id),
-    native,
+    sql,
   );
   if (resolution === "remote") return { event, needsPush: false };
 
   const type = event.type === "delete" ? "create" : "update";
   await store.appendEvents(
     [{ id: crypto.randomUUID(), type, ...key, data: resolution.data, createdAt: Date.now() }],
-    native,
+    sql,
   );
   const merged =
     event.type === "delete"

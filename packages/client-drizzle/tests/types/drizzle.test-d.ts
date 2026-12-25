@@ -16,7 +16,6 @@ import { describe, expectTypeOf, test } from "vite-plus/test";
 import {
   buildRelationsFromCollections,
   buildSchemaFromCollections,
-  createDrizzleLocalChangeStore,
   defineDrizzleCollection,
   type BuildRelationsFromCollections,
   type DrizzleDBAdapter,
@@ -33,37 +32,7 @@ const users = sqliteTable("users", {
   uid: text("uid").primaryKey(),
   email: text("email").notNull(),
 });
-const events = sqliteTable("outbox", {
-  seq: integer("seq").primaryKey({ autoIncrement: true }),
-  id: text("id").notNull().unique(),
-  type: text("type"),
-  collection: text("collection"),
-  data: text("data", { mode: "json" }),
-  recordId: text("record_id"),
-  createdAt: integer("created_at"),
-});
-const appliedEvents = sqliteTable("applied_events", {
-  eventId: text("event_id").primaryKey(),
-  appliedAt: integer("applied_at").notNull(),
-});
-const checkpoints = sqliteTable("checkpoints", {
-  collection: text("collection").primaryKey(),
-  value: text("value").notNull(),
-});
-const revisions = sqliteTable("revisions", {
-  collection: text("collection").notNull(),
-  recordId: text("record_id").notNull(),
-  rev: integer("rev").notNull(),
-});
-const skippedRemoteEvents = sqliteTable("skipped_remote_events", {
-  collection: text("collection").notNull(),
-  recordId: text("record_id").notNull(),
-  event: text("event", { mode: "json" }).notNull(),
-});
-
-declare const db: unknown;
 declare const dbStorage: DBStorage;
-declare const initialize: () => Promise<void>;
 
 const todoCollection = defineDrizzleCollection({ name: "todos", table: todos });
 const userCollection = defineDrizzleCollection({ name: "users", table: users });
@@ -241,153 +210,6 @@ describe("drizzle adapter", () => {
       onData: (rows) => {
         expectTypeOf(rows[0]!.todos[0]!.title).toEqualTypeOf<string>();
       },
-    });
-  });
-
-  test("local-change tables must persist every stored field", () => {
-    createDrizzleLocalChangeStore({
-      db,
-      tables: { events, appliedEvents, checkpoints, skippedRemoteEvents, revisions },
-      initialize,
-    });
-    createDrizzleLocalChangeStore({
-      db,
-      // @ts-expect-error retries need the applied-event table
-      tables: { events },
-      initialize,
-    });
-    createDrizzleLocalChangeStore({
-      db,
-      // @ts-expect-error checkpoints and skipped remote events live with the outbox
-      tables: { events, appliedEvents },
-      initialize,
-    });
-    const numericCheckpoints = sqliteTable("numeric_checkpoints", {
-      collection: text("collection").primaryKey(),
-      value: integer("value").notNull(),
-    });
-    // @ts-expect-error checkpoints are stored serialized, as text
-    createDrizzleLocalChangeStore({
-      db,
-      tables: {
-        events,
-        appliedEvents,
-        checkpoints: numericCheckpoints,
-        skippedRemoteEvents,
-        revisions,
-      },
-      initialize,
-    });
-    const textSkippedEvents = sqliteTable("text_skipped_events", {
-      collection: text("collection").notNull(),
-      recordId: text("record_id").notNull(),
-      event: text("event").notNull(),
-    });
-    // @ts-expect-error skipped events are JSON: they need a JSON column
-    createDrizzleLocalChangeStore({
-      db,
-      tables: {
-        events,
-        appliedEvents,
-        checkpoints,
-        skippedRemoteEvents: textSkippedEvents,
-        revisions,
-      },
-      initialize,
-    });
-    const textAppliedEvents = sqliteTable("text_applied_events", {
-      eventId: text("event_id").primaryKey(),
-      appliedAt: text("applied_at").notNull(),
-    });
-    // @ts-expect-error applied records are pruned by a numeric `appliedAt`
-    createDrizzleLocalChangeStore({
-      db,
-      tables: {
-        events,
-        appliedEvents: textAppliedEvents,
-        checkpoints,
-        skippedRemoteEvents,
-        revisions,
-      },
-      initialize,
-    });
-
-    const invalidEvents = sqliteTable("invalid_events", {
-      id: text("id").primaryKey(),
-      collection: text("collection"),
-    });
-    createDrizzleLocalChangeStore({
-      db,
-      tables: {
-        // @ts-expect-error event table omits persisted event columns
-        events: invalidEvents,
-        appliedEvents,
-        checkpoints,
-        skippedRemoteEvents,
-        revisions,
-      },
-      initialize,
-    });
-
-    const textDataEvents = sqliteTable("text_data_events", {
-      seq: integer("seq").primaryKey({ autoIncrement: true }),
-      id: text("id").notNull().unique(),
-      type: text("type"),
-      collection: text("collection"),
-      data: text("data"),
-      recordId: text("record_id"),
-      createdAt: integer("created_at"),
-    });
-    // @ts-expect-error arbitrary event payloads require a compatible JSON data column
-    createDrizzleLocalChangeStore({
-      db,
-      tables: {
-        events: textDataEvents,
-        appliedEvents,
-        checkpoints,
-        skippedRemoteEvents,
-        revisions,
-      },
-      initialize,
-    });
-
-    const unordered = () => ({
-      id: text("id").notNull().unique(),
-      type: text("type"),
-      collection: text("collection"),
-      data: text("data", { mode: "json" }),
-      recordId: text("record_id"),
-      createdAt: integer("created_at"),
-    });
-    const unorderedEvents = sqliteTable("unordered_events", unordered());
-    createDrizzleLocalChangeStore({
-      db,
-      tables: {
-        // @ts-expect-error pending events are ordered by a `seq` column
-        events: unorderedEvents,
-        appliedEvents,
-        checkpoints,
-        skippedRemoteEvents,
-        revisions,
-      },
-      initialize,
-    });
-
-    const callerSequencedEvents = sqliteTable("caller_sequenced_events", {
-      ...unordered(),
-      seq: integer("seq").notNull(),
-    });
-    // @ts-expect-error the database assigns `seq`; callers never supply it
-    createDrizzleLocalChangeStore({
-      db,
-      tables: {
-        events: callerSequencedEvents,
-        appliedEvents,
-        checkpoints,
-        skippedRemoteEvents,
-        revisions,
-      },
-      initialize,
     });
   });
 });

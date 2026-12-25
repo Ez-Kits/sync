@@ -1,10 +1,10 @@
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { ChangeBus } from "../src/change-bus";
 import { SyncClientImpl } from "../src/sync-client/sync-client";
-import { atomicMemoryStore, clientConfig, makeDb, tick } from "./helpers/storage";
+import { atomicMemoryStore, clientConfig, fakeDBStorage, makeDb, tick } from "./helpers/storage";
 
-function setup(store = atomicMemoryStore()) {
-  const db = makeDb(undefined, store);
+function setup(store = atomicMemoryStore(), dbStorage?: ReturnType<typeof fakeDBStorage>) {
+  const db = makeDb(undefined, store, dbStorage);
   const client = new SyncClientImpl(clientConfig(db), new ChangeBus<any>()) as any;
   const change = () => client.collections.todos.insert({ id: crypto.randomUUID() });
   return { client, db, change };
@@ -271,10 +271,11 @@ test("a query that throws synchronously fails the run", async () => {
 });
 
 test("a rejected initialization reaches onError instead of hanging", async () => {
-  const store = atomicMemoryStore();
+  const storage = fakeDBStorage();
   const failure = new Error("no tables");
-  store.initialize.mockRejectedValue(failure);
-  const { client } = setup(store);
+  // The first transaction creates the store's tables.
+  storage.transaction.mockRejectedValueOnce(failure);
+  const { client } = setup(undefined, storage);
   const query = vi.fn(async () => 1);
   const answer = new Promise((resolve, reject) => {
     client.liveQuery({ query, onData: resolve, onError: reject });
@@ -385,10 +386,10 @@ test("query rejects when the read or the initialization fails", async () => {
   ).rejects.toBe(failure);
   await client.dispose();
 
-  const store = atomicMemoryStore();
+  const storage = fakeDBStorage();
   const startup = new Error("no tables");
-  store.initialize.mockRejectedValue(startup);
-  const broken = setup(store).client;
+  storage.transaction.mockRejectedValueOnce(startup);
+  const broken = setup(undefined, storage).client;
   const read = vi.fn();
   await expect(broken.query(read)).rejects.toBe(startup);
   expect(read).not.toHaveBeenCalled();

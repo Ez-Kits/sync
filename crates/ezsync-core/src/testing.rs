@@ -28,8 +28,11 @@ pub fn block_on<F: Future>(future: F) -> F::Output {
 pub struct Sqlite(pub rusqlite::Connection);
 
 impl Sqlite {
+    /// Binding at most 100 parameters a statement, like SQLite in Durable Objects.
     pub fn new() -> Sqlite {
-        Sqlite(rusqlite::Connection::open_in_memory().unwrap())
+        let db = rusqlite::Connection::open_in_memory().unwrap();
+        db.set_limit(rusqlite::limits::Limit::SQLITE_LIMIT_VARIABLE_NUMBER, 100);
+        Sqlite(db)
     }
 }
 

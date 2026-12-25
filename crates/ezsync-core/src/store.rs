@@ -17,6 +17,10 @@ use crate::SCHEMA_VERSION;
 /// appended event's: far longer than a commit retry can take.
 pub const APPLIED_EVENT_RETENTION_MS: i64 = 24 * 60 * 60 * 1000;
 
+/// The most parameters one statement binds. SQLite in Cloudflare Durable Objects and D1
+/// allows 100 (releases before 3.32 allow 999), so long lists go in several statements.
+const MAX_PARAMS: usize = 100;
+
 /// An outbox event as stored.
 #[derive(Clone, Debug, PartialEq)]
 pub struct StoredEvent {
@@ -220,58 +224,64 @@ impl Store {
         let Some(newest) = events.iter().map(|event| event.created_at).max() else {
             return Ok(());
         };
-        let mut values = Vec::new();
-        let mut params = Vec::new();
-        for event in events {
-            let n = params.len();
-            values.push(format!(
-                "({}, {}, {}, {}, {}, {})",
-                self.param(n + 1),
-                self.param(n + 2),
-                self.param(n + 3),
-                self.json_param(n + 4),
-                self.param(n + 5),
-                self.param(n + 6)
-            ));
-            let data = match &event.op {
-                Op::Create(data) | Op::Update(data) => data.clone(),
-                Op::Delete(id) => Value::Object([("id", id.clone())].into_iter().collect::<Map>()),
-            };
-            params.extend([
-                event.id.as_str().into(),
-                event.op.type_name().into(),
-                event.collection.as_str().into(),
-                Param::Text(data.to_json()),
-                event.record_id.as_str().into(),
-                Param::Int(event.created_at),
-            ]);
+        for chunk in events.chunks(MAX_PARAMS / 6) {
+            let mut values = Vec::new();
+            let mut params = Vec::new();
+            for event in chunk {
+                let n = params.len();
+                values.push(format!(
+                    "({}, {}, {}, {}, {}, {})",
+                    self.param(n + 1),
+                    self.param(n + 2),
+                    self.param(n + 3),
+                    self.json_param(n + 4),
+                    self.param(n + 5),
+                    self.param(n + 6)
+                ));
+                let data = match &event.op {
+                    Op::Create(data) | Op::Update(data) => data.clone(),
+                    Op::Delete(id) => {
+                        Value::Object([("id", id.clone())].into_iter().collect::<Map>())
+                    }
+                };
+                params.extend([
+                    event.id.as_str().into(),
+                    event.op.type_name().into(),
+                    event.collection.as_str().into(),
+                    Param::Text(data.to_json()),
+                    event.record_id.as_str().into(),
+                    Param::Int(event.created_at),
+                ]);
+            }
+            let insert = format!(
+                "INSERT INTO ez_sync_events (id, type, collection, data, \"recordId\", \"createdAt\") VALUES {}",
+                values.join(", ")
+            );
+            ex.query(&insert, &params).await?;
         }
-        let insert = format!(
-            "INSERT INTO ez_sync_events (id, type, collection, data, \"recordId\", \"createdAt\") VALUES {}",
-            values.join(", ")
-        );
-        ex.query(&insert, &params).await?;
         let prune = format!(
             "DELETE FROM ez_sync_applied_events WHERE \"appliedAt\" < {}",
             self.param(1)
         );
         ex.query(&prune, &[Param::Int(newest - APPLIED_EVENT_RETENTION_MS)])
             .await?;
-        let mut values = Vec::new();
-        let mut params = Vec::new();
-        for event in events {
-            values.push(format!(
-                "({}, {})",
-                self.param(params.len() + 1),
-                self.param(params.len() + 2)
-            ));
-            params.extend([event.id.as_str().into(), Param::Int(event.created_at)]);
+        for chunk in events.chunks(MAX_PARAMS / 2) {
+            let mut values = Vec::new();
+            let mut params = Vec::new();
+            for event in chunk {
+                values.push(format!(
+                    "({}, {})",
+                    self.param(params.len() + 1),
+                    self.param(params.len() + 2)
+                ));
+                params.extend([event.id.as_str().into(), Param::Int(event.created_at)]);
+            }
+            let insert = format!(
+                "INSERT INTO ez_sync_applied_events (\"eventId\", \"appliedAt\") VALUES {}",
+                values.join(", ")
+            );
+            ex.query(&insert, &params).await?;
         }
-        let insert = format!(
-            "INSERT INTO ez_sync_applied_events (\"eventId\", \"appliedAt\") VALUES {}",
-            values.join(", ")
-        );
-        ex.query(&insert, &params).await?;
         Ok(())
     }
 
@@ -327,16 +337,15 @@ impl Store {
 
     /// Delete events by id.
     pub async fn delete_events(&self, ex: &dyn Executor, ids: &[&str]) -> Result<(), HostError> {
-        if ids.is_empty() {
-            return Ok(());
+        for chunk in ids.chunks(MAX_PARAMS) {
+            let placeholders: Vec<String> = (1..=chunk.len()).map(|n| self.param(n)).collect();
+            let sql = format!(
+                "DELETE FROM ez_sync_events WHERE id IN ({})",
+                placeholders.join(", ")
+            );
+            let params: Vec<Param> = chunk.iter().map(|id| (*id).into()).collect();
+            ex.query(&sql, &params).await?;
         }
-        let placeholders: Vec<String> = (1..=ids.len()).map(|n| self.param(n)).collect();
-        let sql = format!(
-            "DELETE FROM ez_sync_events WHERE id IN ({})",
-            placeholders.join(", ")
-        );
-        let params: Vec<Param> = ids.iter().map(|id| (*id).into()).collect();
-        ex.query(&sql, &params).await?;
         Ok(())
     }
 
@@ -672,6 +681,23 @@ mod tests {
         .unwrap();
         assert!(!block_on(store.has_applied_event(&db, "e1")).unwrap());
         assert!(block_on(store.has_applied_event(&db, "e4")).unwrap());
+    }
+
+    #[test]
+    fn long_lists_bind_at_most_a_hundred_parameters_a_statement() {
+        // The test database allows 100, like SQLite in Durable Objects.
+        let (db, store) = sqlite();
+        let ids: Vec<String> = (0..120).map(|n| format!("e{n:03}")).collect();
+        let events: Vec<StoredEvent> = ids
+            .iter()
+            .map(|id| event(id, id, Op::Delete(1.0.into()), 1))
+            .collect();
+        block_on(store.append_events(&db, &events)).unwrap();
+        assert_eq!(block_on(store.pending_keys(&db)).unwrap().len(), 120);
+        let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+        block_on(store.delete_events(&db, &ids)).unwrap();
+        assert!(block_on(store.pending_keys(&db)).unwrap().is_empty());
+        assert!(block_on(store.has_applied_event(&db, "e119")).unwrap());
     }
 
     #[test]

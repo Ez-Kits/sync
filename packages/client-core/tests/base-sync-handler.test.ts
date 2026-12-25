@@ -13,7 +13,7 @@ function fixture(overrides: Record<string, unknown> = {}) {
     getOptional: vi.fn(async (): Promise<{ id: number } | undefined> => ({ id: 1 })),
     getMany: vi.fn(async () => []),
     transaction: vi.fn(async (fn: (tx: any, context: any) => Promise<unknown>) =>
-      fn(db, { operations: db, native: undefined }),
+      fn(db, { operations: db, native: undefined, sql: undefined as never }),
     ),
   };
   const checkpointStorage = {
@@ -43,7 +43,11 @@ function fixture(overrides: Record<string, unknown> = {}) {
       );
     }
     resolve(event: any, native?: unknown) {
-      return this.resolveRemoteEvent(event, { operations: this.config.db, native });
+      return this.resolveRemoteEvent(event, {
+        operations: this.config.db,
+        native,
+        sql: native as never,
+      });
     }
     collect(name = "todos") {
       return this.collectPendingPushEvents(name);

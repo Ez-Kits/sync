@@ -2,6 +2,7 @@ import { afterEach, expect, test, vi } from "vite-plus/test";
 import { act, cleanup, render, renderHook, waitFor } from "@testing-library/react";
 import { createElement, Profiler, StrictMode, type ReactNode } from "react";
 import { createLocalDBStorage } from "@ez-kits/sync-client-core";
+import { openSqlJsEngine } from "@ez-kits/sync-client-storage-sqljs/worker";
 import { createSyncClientReact } from "../src/index";
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -10,21 +11,8 @@ function setup() {
   const db: any = {
     dbStorage: createLocalDBStorage({
       dialect: "sqlite",
-      open: () => ({ exec: async () => ({ rows: [] }), close: async () => {} }),
+      open: () => openSqlJsEngine(),
     }),
-    localChangeStore: {
-      atomicLocalMutationCapability: "atomic" as const,
-      initialize: async () => {},
-      appendEvents: async () => {},
-      hasAppliedEvent: async () => false,
-      getPendingEvents: async () => [],
-      deleteEvents: async () => {},
-      getCheckpoint: async () => undefined,
-      saveCheckpoint: async () => {},
-      getSkippedRemoteEvents: async () => [],
-      upsertSkippedRemoteEvent: async () => {},
-      removeSkippedRemoteEvents: async () => {},
-    },
     queryBuilder: {},
     querySchema: { todos: {} },
     insert: async () => {},
@@ -34,7 +22,7 @@ function setup() {
     getMany: async () => [],
     transaction: async (fn: (tx: any) => Promise<unknown>) => fn(db),
     commitLocalMutation: async ({ mutate, persistOutboxEvent }: any) => {
-      const context = { operations: db, native: db };
+      const context = { operations: db, native: db, sql: db.dbStorage };
       await mutate(context);
       await persistOutboxEvent(context);
     },

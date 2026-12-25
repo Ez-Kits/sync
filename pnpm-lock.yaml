@@ -282,9 +282,15 @@ importers:
       '@types/node':
         specifier: ^25.5.0
         version: 25.5.0
+      '@types/sql.js':
+        specifier: 'catalog:'
+        version: 1.4.11
       '@typescript/native-preview':
         specifier: 'catalog:'
         version: typescript@7.0.2
+      sql.js:
+        specifier: 'catalog:'
+        version: 1.14.1
       typescript:
         specifier: ^7
         version: 7.0.2
@@ -356,6 +362,9 @@ importers:
         specifier: workspace:*
         version: link:../client-core
     devDependencies:
+      '@ez-kits/sync-client-storage-sqljs':
+        specifier: workspace:*
+        version: link:../client-storage-sqljs
       '@testing-library/dom':
         specifier: 'catalog:'
         version: 10.4.2

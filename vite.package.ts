@@ -37,7 +37,12 @@ export function definePackageConfig(options: PackageConfigOptions = {}) {
     fmt: {},
     test: {
       include: [...tests, ...extraTests],
-      ...(options.environment && { environment: options.environment }),
+      ...(options.environment && {
+        environment: options.environment,
+        // Left untransformed, like an app's dependencies: in a browser-like environment Vite
+        // would rewrite the core's WASM file URL into one served over HTTP.
+        server: { deps: { external: [/\/packages\/client-core\/dist\//] } },
+      }),
       ...(options.setupFiles && { setupFiles: options.setupFiles }),
       // Type-level tests guarding the public API; run with `vp run test:types`.
       typecheck: {

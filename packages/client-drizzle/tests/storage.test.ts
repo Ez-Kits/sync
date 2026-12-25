@@ -8,26 +8,13 @@ import {
 import { openPGliteEngine } from "@ez-kits/sync-client-storage-pglite/worker";
 import { openSqlJsEngine } from "@ez-kits/sync-client-storage-sqljs/worker";
 import { asc, defineRelations } from "drizzle-orm";
-import {
-  boolean,
-  getTableConfig as getPgTableConfig,
-  pgTable,
-  text as pgText,
-} from "drizzle-orm/pg-core";
-import {
-  getTableConfig as getSqliteTableConfig,
-  integer,
-  sqliteTable,
-  text,
-} from "drizzle-orm/sqlite-core";
+import { boolean, pgTable, text as pgText } from "drizzle-orm/pg-core";
+import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import { expect, test, vi } from "vite-plus/test";
 import { defineDrizzleCollection } from "../src/collection";
-import { createDrizzlePgDBAdapter, pgLocalChangeTables } from "../src/pg";
-import {
-  createDrizzleSqliteDBAdapter,
-  sqliteLocalChangeTables,
-  sqliteProxyExecutors,
-} from "../src/sqlite";
+import { createDrizzlePgDBAdapter } from "../src/pg";
+import { createDrizzleSqliteDBAdapter, sqliteProxyExecutors } from "../src/sqlite";
+import { pendingEvents } from "./helpers/outbox";
 
 const run = (sql: string) => ({ sql, params: [], method: "run" as const });
 
@@ -66,31 +53,28 @@ async function exerciseAdapter(
 
   // The client created the outbox tables (the schemas above do not), idempotently.
   await client.collections.todos.insert({ id: "a", title: "first" });
-  await adapter.localChangeStore.initialize();
   await client.collections.todos.update({ id: "a", done: true });
   await client.collections.todos.insert({ id: "b", title: "second" });
   await client.collections.todos.delete("b");
   expect(await client.collections.todos.get("a")).toEqual({ id: "a", title: "first", done: true });
   expect(await client.collections.todos.getMany()).toHaveLength(1);
 
-  const pending = await adapter.localChangeStore.getPendingEvents("todos");
+  const pending = await pendingEvents(dbStorage, { collection: "todos" });
   // Commit order, whatever the clock said.
-  expect(pending.map((event: any) => `${event.type}:${event.recordId}`)).toEqual([
+  expect(pending.map((event) => `${event.type}:${event.recordId}`)).toEqual([
     "create:a",
     "update:a",
     "create:b",
     "delete:b",
   ]);
-  expect(
-    pending.find((event: any) => event.type === "create" && event.recordId === "a").data,
-  ).toEqual({
+  expect(pending.find((event) => event.type === "create" && event.recordId === "a")?.data).toEqual({
     id: "a",
     title: "first",
   });
 
   // A failing write leaves neither the row nor its outbox event behind.
   await expect(client.collections.todos.insert({ id: "a", title: "duplicate" })).rejects.toThrow();
-  expect(await adapter.localChangeStore.getPendingEvents()).toHaveLength(4);
+  expect(await pendingEvents(dbStorage)).toHaveLength(4);
 
   // Adapter transactions run on one storage transaction and roll back together.
   await expect(
@@ -115,16 +99,11 @@ async function exerciseAdapter(
   // Reading through the adapter (not the transaction) waits for the commit, so it never
   // sees the transaction's uncommitted rows.
   let outside: Promise<unknown> | undefined;
-  await adapter.transaction(async (tx: any, { native }: any) => {
+  await adapter.transaction(async (tx: any, { sql }: any) => {
     await tx.insert("todos", { id: "d", title: "inside" });
     outside = adapter.getOptional("todos", "d");
-    // The local-change store joins the transaction through its native handle.
-    expect(
-      await adapter.localChangeStore.getPendingEvents(
-        { collection: "todos", recordId: "a" },
-        native,
-      ),
-    ).toHaveLength(2);
+    // The outbox joins the transaction through its executor.
+    expect(await pendingEvents(sql, { collection: "todos", recordId: "a" })).toHaveLength(2);
   });
   expect(await outside).toMatchObject({ title: "inside" });
 
@@ -245,65 +224,4 @@ test("adapters keep caller-supplied codecs", () => {
       drizzleOptions: { codecs },
     }).queryBuilder,
   ).toBeDefined();
-});
-
-test("predefined event tables index pending events by collection, then seq or record", () => {
-  for (const config of [
-    getSqliteTableConfig(sqliteLocalChangeTables.events),
-    getPgTableConfig(pgLocalChangeTables.events),
-  ]) {
-    expect(config.columns.find((column) => column.name === "seq")?.primary).toBe(true);
-    expect(
-      config.indexes.map((index) => [
-        index.config.name,
-        index.config.columns.map((column: any) => column.name),
-      ]),
-    ).toEqual([
-      ["ez_sync_events_collection_seq", ["collection", "seq"]],
-      ["ez_sync_events_record", ["collection", "recordId"]],
-    ]);
-  }
-});
-
-test("predefined applied-event tables are keyed by event id and pruned by appliedAt", () => {
-  for (const config of [
-    getSqliteTableConfig(sqliteLocalChangeTables.appliedEvents),
-    getPgTableConfig(pgLocalChangeTables.appliedEvents),
-  ]) {
-    expect(config.columns.find((column) => column.name === "eventId")?.primary).toBe(true);
-    expect(
-      config.indexes.map((index) => [
-        index.config.name,
-        index.config.columns.map((column: any) => column.name),
-      ]),
-    ).toEqual([["ez_sync_applied_events_applied_at", ["appliedAt"]]]);
-  }
-});
-
-test("predefined checkpoint and skipped-event tables are keyed by collection, then record", () => {
-  for (const config of [
-    getSqliteTableConfig(sqliteLocalChangeTables.checkpoints),
-    getPgTableConfig(pgLocalChangeTables.checkpoints),
-  ]) {
-    expect(config.name).toBe("ez_sync_checkpoints");
-    expect(config.columns.find((column) => column.name === "collection")?.primary).toBe(true);
-  }
-  for (const config of [
-    getSqliteTableConfig(sqliteLocalChangeTables.skippedRemoteEvents),
-    getPgTableConfig(pgLocalChangeTables.skippedRemoteEvents),
-  ]) {
-    expect(config.name).toBe("ez_sync_skipped_remote_events");
-    expect(config.primaryKeys.map((key) => key.columns.map((column: any) => column.name))).toEqual([
-      ["collection", "recordId"],
-    ]);
-  }
-  for (const config of [
-    getSqliteTableConfig(sqliteLocalChangeTables.revisions),
-    getPgTableConfig(pgLocalChangeTables.revisions),
-  ]) {
-    expect(config.name).toBe("ez_sync_revisions");
-    expect(config.primaryKeys.map((key) => key.columns.map((column: any) => column.name))).toEqual([
-      ["collection", "recordId"],
-    ]);
-  }
 });

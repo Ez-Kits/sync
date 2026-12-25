@@ -196,7 +196,7 @@ test("a follower's bulk write and transaction reach the shared outbox", async ()
   installTabs();
   const rows = createEngine();
   const store = atomicMemoryStore();
-  const group = storageGroup();
+  const group = storageGroup(store);
   const leader = client(makeDb(rows, store, group.join()));
   const follower = client(makeDb(rows, store, group.join()));
   await settle();
@@ -217,8 +217,8 @@ test("a follower's bulk write and transaction reach the shared outbox", async ()
 });
 
 test("the runtime and sink apply a batch in order and report it as applied", async () => {
-  const db = makeDb();
   const store = atomicMemoryStore();
+  const db = makeDb(undefined, store);
   const sink = createLocalMutationSink(db, store);
   const base = { collection: "todos", createdAt: 1 };
   const outcome = await sink.commit(async (writer) => {
@@ -241,8 +241,8 @@ test("the runtime and sink apply a batch in order and report it as applied", asy
 });
 
 test("local-only mutations of a batch leave no pending event", async () => {
-  const db = makeDb();
   const store = atomicMemoryStore();
+  const db = makeDb(undefined, store);
   const base = { createdAt: 1, type: "create" as const };
   await executeLocalMutations(
     db,
@@ -259,8 +259,8 @@ test("local-only mutations of a batch leave no pending event", async () => {
 });
 
 test("a batch without options leaves every mutation pending", async () => {
-  const db = makeDb();
   const store = atomicMemoryStore();
+  const db = makeDb(undefined, store);
   await executeLocalMutations(db, store, (writer) =>
     writer.apply([
       {

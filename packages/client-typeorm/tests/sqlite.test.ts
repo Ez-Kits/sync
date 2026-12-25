@@ -1,6 +1,7 @@
 import "reflect-metadata";
 import {
   createLocalDBStorage,
+  createSyncClient,
   isRetriableError,
   LeaderChangedError,
   type DBStorage,
@@ -10,6 +11,7 @@ import { Column, Entity, PrimaryColumn } from "typeorm";
 import { expect, test, vi } from "vite-plus/test";
 import { defineTypeOrmCollection } from "../src/collection";
 import { createTypeOrmSqliteDBAdapter, createTypeOrmSqliteDriver } from "../src/sqlite";
+import { pendingEvents } from "./helpers/outbox";
 
 class Todo {
   id!: string;
@@ -31,7 +33,7 @@ async function setup(
     params: [],
     method: "run",
   });
-  // The adapter creates the data source; the outbox entities are its own.
+  // The adapter creates the data source; the sync client keeps its outbox beside it.
   const adapter = createTypeOrmSqliteDBAdapter({ dbStorage: storage, collections: [collection] });
   const db = adapter.db;
   const rows = async (sql: string) =>
@@ -39,51 +41,31 @@ async function setup(
   return { storage, db, adapter, rows };
 }
 
-test("runs the adapter and its outbox on the storage, initializing the data source", async () => {
-  const { db, adapter, rows } = await setup();
+test("runs the adapter and the client's outbox on the storage, opening the data source", async () => {
+  const { storage, db, adapter } = await setup();
   expect(db.isInitialized).toBe(false);
-  await adapter.localChangeStore.initialize();
-  await adapter.localChangeStore.initialize();
+  const client = createSyncClient({
+    collections: [collection],
+    dbAdapter: adapter,
+    // Writes of a collection no adapter syncs skip the outbox; sync is never started here.
+    syncAdapter: { pull: () => {}, push: () => {} },
+  } as never) as any;
+  await client.collections.todos.insert({ id: "a", title: "one", completed: false });
   expect(db.isInitialized).toBe(true);
-  expect(await rows("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")).toEqual([
-    { name: "ez_sync_applied_events" },
-    { name: "ez_sync_checkpoints" },
-    { name: "ez_sync_events" },
-    { name: "ez_sync_meta" },
-    { name: "ez_sync_revisions" },
-    { name: "ez_sync_skipped_remote_events" },
-    // AUTOINCREMENT's counter for `seq`.
-    { name: "sqlite_sequence" },
-    { name: "todos" },
-  ]);
-
-  await adapter.insert("todos", { id: "a", title: "one", completed: false });
   await adapter.update("todos", { id: "a", completed: true });
   expect(await adapter.get("todos", "a")).toMatchObject({ id: "a", title: "one", completed: true });
-  await adapter.commitLocalMutation({
-    mutate: ({ operations }) => operations.insert("todos", { id: "b", title: "two" }),
-    persistOutboxEvent: ({ native }) =>
-      adapter.localChangeStore.appendEvents(
-        [
-          {
-            id: "e1",
-            type: "create",
-            collection: "todos",
-            data: { id: "b" },
-            recordId: "b",
-            createdAt: 1,
-          },
-        ],
-        native,
-      ),
-  });
+  await client.collections.todos.insert({ id: "b", title: "two" });
   expect(await adapter.getMany("todos")).toHaveLength(2);
   // Typed repositories on the data source the adapter exposes to live queries.
   expect(await db.repositories.todos.findOneBy({ id: "b" })).toMatchObject({ title: "two" });
-  expect(await adapter.localChangeStore.getPendingEvents()).toMatchObject([{ id: "e1" }]);
+  // The outbox events committed in the TypeORM transactions of their rows.
+  expect((await pendingEvents(storage)).map(({ recordId }) => recordId)).toEqual(["a", "b"]);
+  await expect(client.collections.todos.insert({ id: "b", title: "again" })).rejects.toThrow();
+  expect(await pendingEvents(storage)).toHaveLength(2);
   await adapter.delete("todos", "a");
   await expect(adapter.get("todos", "a")).rejects.toThrow();
-  await db.destroy();
+  await client.dispose();
+  expect(db.isInitialized).toBe(false);
 });
 
 test("reads run on the storage; writes commit on their own and report their changes", async () => {
@@ -109,7 +91,7 @@ test("reads run on the storage; writes commit on their own and report their chan
 
 test("transactions commit or roll back as a whole, and savepoints roll back alone", async () => {
   const { db, adapter } = await setup();
-  await adapter.localChangeStore.initialize();
+  await adapter.initialize!();
   await expect(
     adapter.transaction(async (tx) => {
       await tx.insert("todos", { id: "lost", title: "rolled back" });
@@ -131,7 +113,7 @@ test("transactions commit or roll back as a whole, and savepoints roll back alon
 
 test("concurrent transactions run one at a time", async () => {
   const { db, adapter } = await setup();
-  await adapter.localChangeStore.initialize();
+  await adapter.initialize!();
   const write = (id: string) =>
     adapter.transaction(async (tx) => {
       await tx.insert("todos", { id, title: id });
@@ -145,7 +127,7 @@ test("concurrent transactions run one at a time", async () => {
 
 test("statements outside an adapter transaction wait for it and never join it", async () => {
   const { db, adapter } = await setup();
-  await adapter.localChangeStore.initialize();
+  await adapter.initialize!();
   const settled = <T>(promise: Promise<T>) => {
     const state = { done: false, value: promise };
     void promise.then(() => (state.done = true));
@@ -188,7 +170,7 @@ test("statements outside an adapter transaction wait for it and never join it", 
 
 test("destroying the data source closes the transaction one; both open again", async () => {
   const { db, adapter } = await setup();
-  await adapter.localChangeStore.initialize();
+  await adapter.initialize!();
   await adapter.transaction((tx) => tx.insert("todos", { id: "a", title: "one" }));
   await db.destroy();
   expect(db.isInitialized).toBe(false);
@@ -210,7 +192,7 @@ test("a transaction that cannot open or commit fails with the storage's error", 
     },
   });
   const { db, adapter } = await setup(storage);
-  await adapter.localChangeStore.initialize();
+  await adapter.initialize!();
   for (failure of ["begin", "commit"] as const) {
     const error = await adapter
       .transaction((tx) => tx.insert("todos", { id: failure as string, title: "x" }))

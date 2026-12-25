@@ -1,6 +1,7 @@
 import { expectTypeOf, test } from "vite-plus/test";
 import type {
   DBAdapterOperations,
+  DBExecutor,
   DBAdapterTransactionContext,
   LocalMutationTransactionContext,
 } from "../../src";
@@ -52,8 +53,9 @@ test("transactions hand out the same context as local mutations", () => {
   expectTypeOf(
     db.transaction(async (tx) => tx.get("todos", 1)),
   ).resolves.toEqualTypeOf<TodoSelect>();
-  void db.transaction(async (_tx, { native }) => {
-    await db.localChangeStore.getPendingEvents({ collection: "todos", recordId: "1" }, native);
+  expectTypeOf<DBAdapterTransactionContext<Collections>["sql"]>().toEqualTypeOf<DBExecutor>();
+  void db.transaction(async (_tx, { sql }) => {
+    await sql.exec({ sql: "SELECT 1", params: [], method: "get", rowMode: "array" });
   });
 });
 

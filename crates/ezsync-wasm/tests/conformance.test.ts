@@ -6,7 +6,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vite-plus/test";
-import { Engine, TestHost, keyString, pglite, sqljs, type Row, type Sink } from "./host.ts";
+import { Engine, Store, TestHost, keyString, pglite, sqljs, type Row, type Sink } from "./host.ts";
 
 type ChangeType = "create" | "update" | "delete";
 interface RemoteChange {
@@ -113,14 +113,15 @@ async function run(
     }),
   );
   await engine.initialize();
+  const store = new Store(dialect);
   for (const [id, row] of Object.entries(scenario.given?.rows ?? {})) {
     await host.putRow(db.query, id, row);
   }
   for (const [recordId, rev] of Object.entries(scenario.given?.revisions ?? {})) {
-    await engine.upsertRevision("todos", recordId, rev);
+    await store.upsertRevision(host, "todos", recordId, rev);
   }
   if (scenario.given?.checkpoint !== undefined) {
-    await engine.saveCheckpoint("todos", scenario.given.checkpoint);
+    await store.saveCheckpoint(host, "todos", scenario.given.checkpoint);
   }
 
   const label = (what: string) => `${dialect} ${scope}: ${scenario.name}: ${what}`;
@@ -144,10 +145,18 @@ async function run(
         recordId,
         type === "delete" ? undefined : type === "create" ? fields : { ...current, ...fields },
       );
-      const event = type === "delete" ? { type, id: key } : { type, data: fields };
-      await engine.appendEvents(
+      await store.appendEvents(
         host,
-        JSON.stringify([{ ...event, eventId: id, recordId, createdAt: 1, collection: "todos" }]),
+        JSON.stringify([
+          {
+            id,
+            type,
+            collection: "todos",
+            data: type === "delete" ? { id: key } : fields,
+            recordId,
+            createdAt: 1,
+          },
+        ]),
       );
     } else if ("pull" in step) {
       const sink = streams.at(-1);
@@ -172,8 +181,8 @@ async function run(
           Object.fromEntries(Object.entries(want.rows).map(([id, row]) => [keyString(id), row])),
         );
       }
-      const pending = (JSON.parse(await engine.pendingEvents()) as Row[]).map(
-        (event) => event.eventId,
+      const pending = (JSON.parse(await store.pendingEvents(host)) as Row[]).map(
+        (event) => event.id,
       );
       if (want.pending) expect(pending, label("pending")).toEqual(want.pending);
       if (want.pendingCount !== undefined) {
@@ -184,12 +193,12 @@ async function run(
         expect(acceptedRevs, label("accepted revs")).toEqual(want.acceptedRevs);
       if (want.parked) expect(parked, label("parked")).toEqual(want.parked);
       for (const [recordId, rev] of Object.entries(want.revisions ?? {})) {
-        expect(await engine.revision("todos", recordId), label(`rev of ${recordId}`)).toBe(
+        expect(await store.revision(host, "todos", recordId), label(`rev of ${recordId}`)).toBe(
           rev ?? undefined,
         );
       }
       if (want.checkpoint !== undefined) {
-        expect(await engine.checkpoint("todos"), label("checkpoint")).toBe(
+        expect(await store.checkpoint(host, "todos"), label("checkpoint")).toBe(
           want.checkpoint ?? undefined,
         );
       }
@@ -201,6 +210,7 @@ async function run(
   engine.stop(0);
   await host.idle();
   engine.free();
+  store.free();
   await db.close();
 }
 

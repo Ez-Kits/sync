@@ -3,38 +3,18 @@ import { expect, test, vi } from "vite-plus/test";
 import { PrimaryColumn } from "typeorm";
 import { buildSchemaFromCollections, defineTypeOrmCollection } from "../src/collection";
 import { createTypeOrmProxyDBAdapter } from "../src/core/create-typeorm-proxy-db-adapter";
-import { createTypeOrmLocalChangeStore } from "../src/core/local-change-store";
-import type { StoredChangeBusEvent } from "@ez-kits/sync-client-core";
 
 class Todo {
   id!: number;
   title!: string;
 }
 
-class OutboxEvent implements StoredChangeBusEvent {
-  id!: string;
-  type!: "create" | "update" | "delete";
-  collection!: string;
-  data!: unknown;
-  recordId!: string;
-  createdAt!: number;
-}
-
 class ExtraEntity {
   id!: string;
 }
 
-class AppliedEventEntity {
-  eventId!: string;
-  appliedAt!: number;
-}
 PrimaryColumn("integer")(Todo.prototype, "id");
 const collection = defineTypeOrmCollection({ name: "todos", entity: Todo, primaryField: "id" });
-/** Stand-ins for the dialect's outbox entities; only their identity matters here. */
-const entities = {
-  events: OutboxEvent,
-  appliedEvents: AppliedEventEntity,
-} as never;
 
 /** An adapter whose driver hands back the mock data source. */
 function adapterFor(
@@ -44,7 +24,7 @@ function adapterFor(
 ) {
   return createTypeOrmProxyDBAdapter(
     { dbStorage: { dialect: "sqlite" } as never, collections: collections as [typeof collection] },
-    { dialect: "sqlite", createDataSource, localChangeEntities: entities },
+    { dialect: "sqlite", createDataSource },
   );
 }
 
@@ -298,112 +278,13 @@ test("TypeORM commitLocalMutation uses transaction-scoped repository operations"
 
   expect(db.transaction).toHaveBeenCalledOnce();
   expect(transactionContext.native).toBe(db);
+  // The core's statements need the storage transaction under the manager, which a data
+  // source of another driver does not have.
+  await expect(
+    transactionContext.sql.exec({ sql: "SELECT 1", params: [], method: "all" }),
+  ).rejects.toThrow("The transaction does not run on a storage session.");
   expect(callbackOrder).toEqual(["mutate", "outbox"]);
   expect(calls).toContainEqual(["insert", { id: 9, title: "transactional" }]);
-});
-
-test("TypeORM local-change writes use the transaction manager", async () => {
-  const rootInsert = vi.fn();
-  const rootUpsert = vi.fn();
-  const transactionInsert = vi.fn();
-  const transactionUpsert = vi.fn();
-  const db = {
-    options: { type: "sqljs" },
-    destroy: vi.fn(),
-    manager: {
-      getRepository: vi.fn(() => ({ insert: rootInsert, upsert: rootUpsert })),
-    },
-  };
-  const transactionDelete = vi.fn();
-  const transactionManager = {
-    getRepository: vi.fn(() => ({
-      insert: transactionInsert,
-      upsert: transactionUpsert,
-      delete: transactionDelete,
-    })),
-  };
-  const store = createTypeOrmLocalChangeStore(db as never, entities);
-  const event = {
-    id: "event",
-    type: "create" as const,
-    collection: "todos",
-    data: null,
-    recordId: "1",
-    createdAt: 1,
-  };
-  // A `seq` read back with an event never reaches the insert: the database assigns it.
-  await store.appendEvents([{ ...event, seq: 7 } as typeof event], transactionManager as never);
-  expect(transactionInsert).toHaveBeenCalledWith([event]);
-  // The applied record is pruned and written in the same transaction.
-  expect(transactionDelete).toHaveBeenCalledOnce();
-  expect(transactionInsert).toHaveBeenLastCalledWith([{ eventId: "event", appliedAt: 1 }]);
-  await store.upsertRevision(
-    { collection: "todos", recordId: "1", rev: 1 },
-    transactionManager as never,
-  );
-
-  expect(store.atomicLocalMutationCapability).toBe("atomic");
-  expect(transactionInsert).toHaveBeenCalledTimes(2);
-  expect(transactionUpsert).toHaveBeenCalledWith({ collection: "todos", recordId: "1", rev: 1 }, [
-    "collection",
-    "recordId",
-  ]);
-  expect(rootInsert).not.toHaveBeenCalled();
-  expect(rootUpsert).not.toHaveBeenCalled();
-
-  const adapter = adapterFor(db);
-  expect(adapter.localChangeStore.atomicLocalMutationCapability).toBe("atomic");
-});
-
-test("TypeORM local-change store queries, deletes, and upserts records", async () => {
-  const eventRows = [
-    {
-      id: "event",
-      type: "create" as const,
-      collection: "todos",
-      data: null,
-      recordId: "1",
-      createdAt: 1,
-    },
-  ];
-  const eventRepository = {
-    insert: vi.fn(),
-    delete: vi.fn(),
-    find: vi.fn(async () => eventRows),
-  };
-  const repositories = () => ({ getRepository: vi.fn(() => eventRepository) });
-  const manager = repositories();
-  const store = createTypeOrmLocalChangeStore({ manager } as never, entities);
-
-  await store.appendEvents([]);
-  await store.deleteEvents([]);
-  await expect(store.getPendingEvents("todos")).resolves.toEqual(eventRows);
-  await expect(store.getPendingEvents()).resolves.toEqual(eventRows);
-  await store.deleteEvents(["event", "other"]);
-
-  // Pending events sort by the database-assigned `seq`, which is never read back.
-  const select = ["id", "type", "collection", "data", "recordId", "createdAt"];
-  expect(eventRepository.find).toHaveBeenNthCalledWith(1, {
-    where: { collection: "todos" },
-    select,
-    order: { seq: "ASC" },
-  });
-  expect(eventRepository.find).toHaveBeenNthCalledWith(2, { select, order: { seq: "ASC" } });
-  expect(eventRepository.delete).toHaveBeenNthCalledWith(1, { id: "event" });
-  expect(eventRepository.delete).toHaveBeenNthCalledWith(2, { id: "other" });
-
-  // Every method, reads included, runs on a transaction manager it is given.
-  const transaction = repositories();
-  const key = { collection: "todos", recordId: "1" };
-  await store.getPendingEvents(key, transaction as never);
-  await store.deleteEvents(["event"], transaction as never);
-  expect(eventRepository.find).toHaveBeenLastCalledWith({
-    where: key,
-    select,
-    order: { seq: "ASC" },
-  });
-  expect(transaction.getRepository).toHaveBeenCalledTimes(2);
-  expect(manager.getRepository).toHaveBeenCalledTimes(4);
 });
 
 test("TypeORM adapter propagates repository failures and maps null optional reads", async () => {
@@ -424,11 +305,7 @@ test("the driver builds the data source from every entity and exposes typed repo
   const { db, repository } = makeDb();
   const createDataSource = vi.fn(() => db as never);
   const adapter = adapterFor(db, createDataSource);
-  expect(createDataSource).toHaveBeenCalledWith(
-    { dialect: "sqlite" },
-    [Todo, OutboxEvent, AppliedEventEntity],
-    undefined,
-  );
+  expect(createDataSource).toHaveBeenCalledWith({ dialect: "sqlite" }, [Todo], undefined);
   expect((adapter.db.repositories as any).todos).toBe(repository);
   expect(Object.keys(adapter.db.repositories)).toEqual(["todos"]);
 
@@ -440,20 +317,48 @@ test("the driver builds the data source from every entity and exposes typed repo
       entities: [ExtraEntity],
       dataSourceOptions: { logging: true },
     },
-    { dialect: "sqlite", createDataSource, localChangeEntities: entities },
+    { dialect: "sqlite", createDataSource },
   );
-  expect(createDataSource).toHaveBeenLastCalledWith(
-    { dialect: "sqlite" },
-    [Todo, ExtraEntity, OutboxEvent, AppliedEventEntity],
-    { logging: true },
-  );
+  expect(createDataSource).toHaveBeenLastCalledWith({ dialect: "sqlite" }, [Todo, ExtraEntity], {
+    logging: true,
+  });
 });
 
 test("the adapter rejects a storage of another dialect", () => {
   expect(() =>
     createTypeOrmProxyDBAdapter(
       { dbStorage: { dialect: "postgres" } as never, collections: [collection] },
-      { dialect: "sqlite", createDataSource: vi.fn(), localChangeEntities: entities },
+      { dialect: "sqlite", createDataSource: vi.fn() },
     ),
   ).toThrow("built for sqlite but the storage speaks postgres");
+});
+
+test("initialize opens the data source once, again after a failure or a close", async () => {
+  const { db } = makeDb();
+  let finish!: () => void;
+  db.initialize.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = () => {
+          Object.assign(db, { isInitialized: true });
+          resolve(db);
+        };
+      }),
+  );
+  const adapter = adapterFor(db);
+  // Concurrent calls share one opening.
+  const first = adapter.initialize!();
+  const second = adapter.initialize!();
+  finish();
+  await Promise.all([first, second]);
+  expect(db.initialize).toHaveBeenCalledOnce();
+  await adapter.initialize!();
+  expect(db.initialize).toHaveBeenCalledOnce();
+
+  // Closed, it opens again; a failed opening is tried again.
+  Object.assign(db, { isInitialized: false });
+  db.initialize.mockRejectedValueOnce(new Error("cannot open"));
+  await expect(adapter.initialize!()).rejects.toThrow("cannot open");
+  await adapter.initialize!();
+  expect(db.initialize).toHaveBeenCalledTimes(3);
 });

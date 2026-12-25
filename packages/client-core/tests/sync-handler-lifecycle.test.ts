@@ -22,7 +22,7 @@ function fixture(adapter: any, overrides: Record<string, unknown> = {}) {
     getOptional: vi.fn(async () => undefined),
     getMany: vi.fn(async () => []),
     transaction: vi.fn(async (fn: (tx: any, context: any) => Promise<unknown>) =>
-      fn(db, { operations: db, native }),
+      fn(db, { operations: db, native, sql: native }),
     ),
   };
   const native = { transaction: "pull" };
@@ -797,7 +797,7 @@ test("a push finishes only after its acknowledgement, so the next push never re-
   f.db.transaction.mockImplementation(async (fn: any) => {
     ackStarted += 1;
     await new Promise<void>((resolve) => (releaseAck = resolve));
-    return fn(f.db, { operations: f.db, native: undefined });
+    return fn(f.db, { operations: f.db, native: undefined, sql: undefined as never });
   });
   await f.localChangeStore.appendEvents([storedEvent("e1")]);
   const handler = new GlobalSyncHandler(f.config as never);
@@ -897,7 +897,9 @@ test("acknowledgements and conflict reads run in the sync transaction", async ()
     },
     { resolveConflict },
   );
-  f.db.transaction.mockImplementation(async (fn: any) => fn(f.db, { operations: f.db, native }));
+  f.db.transaction.mockImplementation(async (fn: any) =>
+    fn(f.db, { operations: f.db, native, sql: native }),
+  );
   const store = f.localChangeStore;
   const spy = {
     getPendingEvents: vi.spyOn(store, "getPendingEvents"),

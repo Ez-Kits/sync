@@ -7,8 +7,7 @@ import type {
   InferCollectionSelectModel,
   InferCollectionUpdateModel,
 } from "../collection";
-import type { DBStorage } from "../db-storage";
-import type { AtomicLocalChangeStore } from "../local-change-store";
+import type { DBExecutor, DBStorage } from "../db-storage";
 
 /**
  * CRUD operations available both on the adapter and inside {@link BaseDBAdapter.transaction}.
@@ -42,14 +41,19 @@ export interface DBAdapterOperations<C extends CollectionConfigMap> {
 
 /**
  * One open adapter transaction. Everything that must see or join it goes through it: CRUD
- * through `operations`, the local-change store by passing `native` as `transactionContext`.
- * A statement sent any other way waits until the transaction ends, so awaiting one inside
- * the transaction deadlocks until the transaction timeout.
+ * through `operations`, the sync core's own tables through `sql`. A statement sent any other
+ * way waits until the transaction ends, so awaiting one inside the transaction deadlocks
+ * until the transaction timeout.
  */
 export interface DBAdapterTransactionContext<C extends CollectionConfigMap> {
   operations: DBAdapterOperations<C>;
   /** The adapter's own transaction handle (a Drizzle transaction database, a TypeORM entity manager). */
   native: unknown;
+  /**
+   * Raw SQL in this transaction, in the storage's dialect: the `ez_sync_*` tables the sync
+   * core keeps next to the app's rows are read and written through it.
+   */
+  sql: DBExecutor;
 }
 
 /** The transaction context `commitLocalMutation` passes to its callbacks. */
@@ -63,10 +67,18 @@ export interface BaseDBAdapter<
 > extends DBAdapterOperations<C> {
   queryBuilder: TQueryBuilder;
   querySchema: TQuerySchema;
-  /** The storage every statement of this adapter runs on. */
+  /**
+   * The storage every statement of this adapter runs on. The sync client keeps its outbox
+   * and sync state there too, in `ez_sync_*` tables it creates, so local writes commit
+   * atomically with their outbox events.
+   */
   readonly dbStorage: DBStorage;
-  /** Outbox, kept in the same storage so local mutations commit atomically. */
-  readonly localChangeStore: AtomicLocalChangeStore;
+  /**
+   * Open what the adapter holds on top of `dbStorage` (e.g. an ORM's data source). The sync
+   * client calls it once the storage is ready and its own tables exist, before anything
+   * touches the database; applications never call it themselves.
+   */
+  initialize?(): Promise<void>;
   /**
    * Release what the adapter holds on top of `dbStorage` (e.g. an ORM's data source). The
    * sync client's `dispose` calls it after sync stops and before it closes `dbStorage`; the
@@ -75,8 +87,8 @@ export interface BaseDBAdapter<
   close?(): Promise<void>;
   /**
    * Run adapter operations in a single database transaction (`dbStorage.transaction`).
-   * All writes succeed together or none are applied. `context.operations` is `tx`; pass
-   * `context.native` to the local-change store to read or write in the same transaction.
+   * All writes succeed together or none are applied. `context.operations` is `tx`, and
+   * `context.sql` runs raw SQL in the same transaction.
    */
   transaction<T>(
     fn: (tx: DBAdapterOperations<C>, context: DBAdapterTransactionContext<C>) => Promise<T>,

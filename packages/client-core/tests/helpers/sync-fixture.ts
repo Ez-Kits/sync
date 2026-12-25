@@ -34,7 +34,7 @@ export function fixture(scope: Scope, overrides: Record<string, unknown> = {}) {
     getOptional: vi.fn(async (_name: string, id: number) => rows.get(String(id))),
     getMany: vi.fn(async () => [...rows.values()]),
     transaction: vi.fn(async (fn: (tx: any, context: any) => Promise<unknown>) =>
-      fn(db, { operations: db, native }),
+      fn(db, { operations: db, native, sql: native }),
     ),
   };
   const checkpoints = new Map<string, unknown>();

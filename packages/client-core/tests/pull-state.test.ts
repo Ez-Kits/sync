@@ -177,11 +177,28 @@ test("waitForPulled waits for available or caughtUp and rejects on timeout, stop
   await expect(disposed).rejects.toMatchObject({ reason: "disposed" });
 });
 
+test("a follower shows a collection pulled before as available without the leader's state", async () => {
+  installTabs();
+  const store = atomicMemoryStore();
+  const group = storageGroup(store);
+  await store.saveCheckpoint("todos", '{"at":0}');
+  // The leader's context has no client yet, so nothing sends its state.
+  group.join();
+  const follower = client(makeDb(createEngine(), store, group.join()), {
+    syncAdapter: pullingAdapter(),
+  });
+  const state = todos(follower);
+  await vi.waitFor(() => expect(state().available).toBe(true));
+  expect(follower.role).toBe("follower");
+  expect(state().caughtUp).toBe(false);
+  await follower.dispose();
+});
+
 test("every context shows the leader's pull state, also one that opens later", async () => {
   installTabs();
   const rows = createEngine();
   const store = atomicMemoryStore();
-  const group = storageGroup();
+  const group = storageGroup(store);
   const adapter = pullingAdapter();
   // Pulled before: every context marks it available itself; only the leader sends its state.
   await store.saveCheckpoint("todos", '{"at":0}');
@@ -209,10 +226,10 @@ test("a large pulled batch commits in chunks, announcing each, with the checkpoi
   const state = todos(syncClient);
   const log: string[] = [];
   syncClient.subscribe((events) => log.push(`applied ${events.length}`), { stream: "remote" });
-  const saveCheckpoint = db.localChangeStore.saveCheckpoint.bind(db.localChangeStore);
-  vi.spyOn(db.localChangeStore, "saveCheckpoint").mockImplementation(async (...args: any[]) => {
-    log.push("checkpoint");
-    return saveCheckpoint(...args);
+  const exec = db.dbStorage.exec.getMockImplementation();
+  db.dbStorage.exec.mockImplementation(async (query: { sql: string }) => {
+    if (query.sql.startsWith("INSERT INTO ez_sync_checkpoints")) log.push("checkpoint");
+    return exec(query);
   });
   syncClient.startSync();
   await settle();
