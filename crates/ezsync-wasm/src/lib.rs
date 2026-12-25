@@ -31,6 +31,7 @@ extern crate alloc;
 use alloc::rc::Rc;
 use core::cell::RefCell;
 use core::future::Future;
+use core::pin::Pin;
 use core::task::{Poll, Waker};
 
 use ezsync_core::engine::{
@@ -349,12 +350,10 @@ impl Ack {
     /// Remove events the server durably accepted (a JSON array) from the outbox.
     pub fn acknowledge(&self, events_json: String) -> Promise {
         let ack = self.0.clone();
-        wasm_bindgen_futures::future_to_promise(async move {
+        promise(async move {
             let events = events_from_json(&events_json)?;
-            ack.acknowledge(&events)
-                .await
-                .map(|_| JsValue::UNDEFINED)
-                .map_err(js_error)
+            ack.acknowledge(&events).await?;
+            Ok(JsValue::UNDEFINED)
         })
     }
 }
@@ -379,7 +378,7 @@ impl Sink {
         checkpoints_json: &str,
         preview: bool,
     ) -> Result<(), JsValue> {
-        let changes = events_from_json(changes_json)?;
+        let changes = events_from_json(changes_json).map_err(js_error)?;
         let checkpoints = match parse(checkpoints_json).map_err(js_error)? {
             Value::Object(map) => map
                 .iter()
@@ -420,16 +419,16 @@ impl Sink {
     }
 }
 
-fn events_from_json(json: &str) -> Result<Vec<Event>, JsValue> {
-    match parse(json).map_err(js_error)? {
+fn events_from_json(json: &str) -> Result<Vec<Event>, HostError> {
+    match parse(json)? {
         Value::Array(items) => items
             .iter()
             .map(|item| {
                 Event::from_value(item)
-                    .ok_or_else(|| JsValue::from_str("ez_sync: an event is not readable"))
+                    .ok_or_else(|| HostError("ez_sync: an event is not readable".into()))
             })
             .collect(),
-        _ => Err(JsValue::from_str("ez_sync: events must be an array")),
+        _ => Err(HostError("ez_sync: events must be an array".into())),
     }
 }
 
@@ -669,8 +668,8 @@ impl Engine {
     /// Create the `ez_sync_*` tables when missing.
     pub fn initialize(&self) -> Promise {
         let engine = self.engine.clone();
-        wasm_bindgen_futures::future_to_promise(async move {
-            engine.initialize().await.map_err(js_error)?;
+        promise(async move {
+            engine.initialize().await?;
             Ok(JsValue::UNDEFINED)
         })
     }
@@ -707,8 +706,8 @@ impl Engine {
     /// Remove a parked write from the outbox and push what its record held back.
     pub fn discard(&self, event_id: String) -> Promise {
         let engine = self.engine.clone();
-        wasm_bindgen_futures::future_to_promise(async move {
-            engine.discard(&event_id).await.map_err(js_error)?;
+        promise(async move {
+            engine.discard(&event_id).await?;
             Ok(JsValue::UNDEFINED)
         })
     }
@@ -792,10 +791,16 @@ impl OwnedScope {
     }
 }
 
+/// One `future_to_promise` for every async method: each instance of it is large.
 fn promise<F>(future: F) -> Promise
 where
     F: Future<Output = Result<JsValue, HostError>> + 'static,
 {
+    type Boxed = Pin<Box<dyn Future<Output = Result<JsValue, HostError>>>>;
+    promise_of(Box::pin(future) as Boxed)
+}
+
+fn promise_of(future: Pin<Box<dyn Future<Output = Result<JsValue, HostError>>>>) -> Promise {
     wasm_bindgen_futures::future_to_promise(async move { future.await.map_err(js_error) })
 }
 

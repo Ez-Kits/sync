@@ -263,7 +263,7 @@ impl RecordKey {
 /// A single-field record id read back as a key: a number when the id is a number's canonical
 /// text (`String(Number(id)) === id`), the string otherwise. Ids are stored as text.
 pub fn coerce_record_id(record_id: &str) -> Value {
-    if let Ok(number) = record_id.parse::<f64>() {
+    if let Some(number) = json::parse_number(record_id) {
         let mut canonical = String::new();
         json::write_number(number, &mut canonical);
         if !number.is_nan() && canonical == record_id {
