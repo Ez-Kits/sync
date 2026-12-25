@@ -42,6 +42,7 @@
     "@ez-kits/sync-client-storage-pglite": "workspace:*",
     "@ez-kits/sync-client-storage-sqljs": "workspace:*",
     "@types/node": "^25.5.0",
+    "@types/sql.js": "catalog:",
     "@typescript/native-preview": "catalog:",
     "drizzle-orm": "catalog:",
     "sql.js": "catalog:",
