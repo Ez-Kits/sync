@@ -106,16 +106,15 @@ async function run(scenario: Scenario, scope: "global" | "collection") {
   });
 
   for (const [id, row] of Object.entries(scenario.given?.rows ?? {})) f.rows.set(id, row as never);
+  await f.ready;
   for (const [recordId, rev] of Object.entries(scenario.given?.revisions ?? {})) {
     await f.store.upsertRevision({ collection: "todos", recordId, rev });
   }
-  if (scenario.given?.checkpoint !== undefined) {
-    f.checkpoints.set("todos", scenario.given.checkpoint);
-  }
+  if (scenario.given?.checkpoint !== undefined) await f.setCheckpoint(scenario.given.checkpoint);
 
   for (const step of scenario.steps) {
     if (step === "start") {
-      f.start();
+      await f.start();
       await vi.waitFor(() => expect(f.streams.length).toBeGreaterThan(0));
       await idle();
     } else if (step === "sync") {
@@ -169,7 +168,7 @@ async function run(scenario: Scenario, scope: "global" | "collection") {
         ).toBe(rev ?? undefined);
       }
       if (want.checkpoint !== undefined) {
-        expect(f.checkpoints.get("todos")).toBe(want.checkpoint ?? undefined);
+        expect(await f.checkpoint()).toBe(want.checkpoint ?? undefined);
       }
       if (want.streams !== undefined) {
         // A failed stream reconnects after a short backoff.
@@ -177,7 +176,7 @@ async function run(scenario: Scenario, scope: "global" | "collection") {
       }
     }
   }
-  f.stop();
+  f.dispose();
 }
 
 describe("conformance", () => {

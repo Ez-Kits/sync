@@ -36,6 +36,7 @@
     "prepublishOnly": "vp run build && node ../../scripts/copy-package-files.mjs"
   },
   "devDependencies": {
+    "@ez-kits/sync-client-storage-sqljs": "workspace:*",
     "@types/node": "^25.5.0",
     "@typescript/native-preview": "catalog:",
     "firebase": "catalog:",

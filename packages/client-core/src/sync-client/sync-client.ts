@@ -3,7 +3,11 @@ import type {
   ChangeBusEvent,
   ChangeBusEventDataMapFromCollectionConfigMap,
 } from "../change-bus";
-import { createCheckpointStorage, type CheckpointStorage } from "../checkpoint-storage";
+import {
+  createCheckpointStorage,
+  jsonCheckpointSerializer,
+  type CheckpointStorage,
+} from "../checkpoint-storage";
 import {
   CollectionRuntime,
   TransactionCollection,
@@ -29,8 +33,8 @@ import {
   type DBRole,
   type DBStorage,
 } from "../db-storage";
-import { SyncHandler, globalSyncCollections } from "../sync-handler";
-import type { SyncStatusEvent } from "../sync-handler";
+import { SyncHandler, globalSyncCollections } from "../sync-handler/sync-handler";
+import type { CheckpointSerializer, SyncStatusEvent } from "../sync-handler";
 import { deepEqual } from "./deep-equal";
 import {
   PendingWritesError,
@@ -125,6 +129,7 @@ export class SyncClientImpl<
   /** The outbox and sync state, in the `ez_sync_*` tables of the adapter's storage. */
   private readonly localChangeStore: ReturnType<typeof createLocalChangeStore>;
   private readonly checkpoints: CheckpointStorage<CollectionNames<C>, TCheckpoint>;
+  private readonly serializerFor: (collection: string) => CheckpointSerializer<TCheckpoint>;
   private readonly dbStorage: DBStorage;
   private readonly tabs: SyncTabChannel;
   private readonly localOnly: Set<string>;
@@ -164,12 +169,11 @@ export class SyncClientImpl<
     const ownAdapters = new Map(
       config.collections.map((collection) => [String(collection.name), collection.syncAdapter]),
     );
-    this.checkpoints = createCheckpointStorage(
-      this.localChangeStore,
-      (collectionName) =>
-        config.checkpointSerializer ??
-        (ownAdapters.get(collectionName) ?? config.syncAdapter)?.checkpointSerializer,
-    );
+    this.serializerFor = (collectionName) =>
+      config.checkpointSerializer ??
+      (ownAdapters.get(collectionName) ?? config.syncAdapter)?.checkpointSerializer ??
+      jsonCheckpointSerializer;
+    this.checkpoints = createCheckpointStorage(this.localChangeStore, this.serializerFor);
     this.dbStorage = config.dbAdapter.dbStorage;
     this.tabs = new SyncTabChannel(this.dbStorage.key);
     // The leader's state is the one every context shows.
@@ -573,6 +577,8 @@ export class SyncClientImpl<
   private teardown(): void {
     for (const reject of this.waiters) reject();
     this.stopSync();
+    this.syncHandler?.dispose();
+    this.syncHandler = undefined;
     for (const cleanup of this.cleanups) cleanup();
     this.cleanups = [];
     this.tabs.close();
@@ -680,7 +686,7 @@ export class SyncClientImpl<
     const hadStartupError = this.startupError !== undefined;
     this.startupError = undefined;
     this.appliedRole = role;
-    this.syncHandler?.stopAll();
+    this.syncHandler?.dispose();
     const handler = role === "leader" ? this.createSyncHandler() : undefined;
     this.syncHandler = handler;
     // A new leader's handler has parked nothing and pulled nothing yet; a follower asks the leader.
@@ -713,8 +719,7 @@ export class SyncClientImpl<
       collections: this.config.collections,
       db: this.dbAdapter,
       changeBus: this.changeBus,
-      checkpointStorage: this.checkpoints,
-      localChangeStore: this.localChangeStore,
+      checkpointSerializer: this.serializerFor,
       syncAdapter: this.config.syncAdapter,
       onSyncError: (error) => this.setStatus("error", error),
       onSyncSuccess: () => this.setStatus("syncing"),

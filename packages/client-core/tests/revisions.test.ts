@@ -35,7 +35,7 @@ async function started(scope: Scope, overrides: Record<string, unknown> = {}) {
   const f = fixture(scope, overrides);
   Object.assign(f.adapter, { revisionedCollections: ["todos"] });
   const hold = f.holdPushes();
-  f.start();
+  await f.start();
   await vi.waitFor(() => expect(f.streams).toHaveLength(1));
   await settle();
   return { f, hold, stream: f.streams[0]!.options };
@@ -46,7 +46,7 @@ async function pull(f: ReturnType<typeof fixture>, stream: any, changes: unknown
   const checkpoint = `c${stream.pulls ?? 0}`;
   stream.pulls = (stream.pulls ?? 0) + 1;
   stream.commitChanges({ changes, checkpoint: { todos: checkpoint } });
-  await vi.waitFor(() => expect(f.checkpoints.get("todos")).toBe(checkpoint));
+  await vi.waitFor(async () => expect(await f.checkpoint()).toBe(checkpoint));
 }
 
 const revs = (events: any[]) => events.map(({ rev }) => rev);
@@ -67,7 +67,7 @@ for (const scope of ["global", "collection"] as const) {
     await f.writeLocally(local("e1", "update", { title: "a" }));
     await f.writeLocally(local("e2", "update", { title: "b" }));
     await f.writeLocally(local("e3", "create", { title: "c" }, "2"));
-    f.start();
+    await f.start();
     await vi.waitFor(() => expect(f.pushed).toHaveLength(1));
     expect(f.pushed[0]!.map(({ eventId, rev }) => [eventId, rev])).toEqual([
       ["e1", 5],
@@ -84,7 +84,7 @@ for (const scope of ["global", "collection"] as const) {
     const f = fixture(scope);
     Object.assign(f.adapter, { revisionedCollections: ["other"] });
     await f.writeLocally(local("e1", "update", { title: "a" }));
-    f.start();
+    await f.start();
     await vi.waitFor(() => expect(f.pushed).toHaveLength(1));
     expect(f.pushed[0]![0]).not.toHaveProperty("rev");
     await vi.waitFor(async () => expect(await f.store.getPendingEvents()).toEqual([]));

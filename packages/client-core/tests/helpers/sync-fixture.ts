@@ -1,9 +1,13 @@
 import { vi } from "vite-plus/test";
 import { ChangeBus } from "../../src/change-bus";
-import type { ILocalChangeStore, StoredChangeBusEvent } from "../../src/local-change-store";
-import { CollectionSyncHandler } from "../../src/sync-handler/collection-sync-handler";
-import { GlobalSyncHandler } from "../../src/sync-handler/global-sync-handler";
-import { createTestLocalChangeStore } from "./local-change-store";
+import type { DBExecutor, DBQuery } from "../../src/db-storage";
+import type { StoredChangeBusEvent } from "../../src/local-change-store";
+import { createLocalChangeStore } from "../../src/local-change-store/store";
+import { SyncHandler } from "../../src/sync-handler/sync-handler";
+import { loadCore } from "../../src/wasm";
+import { testDatabase } from "./storage";
+
+await loadCore();
 
 export type Row = { id: number; title: string };
 export type Scope = "global" | "collection";
@@ -13,14 +17,27 @@ export const settle = async () => {
   for (let i = 0; i < 4; i += 1) await tick();
 };
 
+/** Checkpoints stored as they are: the tests use strings. */
+const asIs = {
+  serialize: (value: unknown) => String(value),
+  deserialize: (value: string) => value,
+};
+
 /**
- * A handler over an in-memory table and outbox. The adapter records every pull stream it
- * opens; pushes acknowledge what they send, after `pushGate` when one is set.
+ * A sync handler on the core, over an in-memory table, with the outbox and sync state in a
+ * sql.js database. The adapter records every pull stream it opens; pushes acknowledge what
+ * they send, after `pushGate` when one is set.
  */
 export function fixture(scope: Scope, overrides: Record<string, unknown> = {}) {
   const rows = new Map<string, Row>();
-  const native = { transaction: "pull" };
+  const database = testDatabase();
+  const dbStorage = {
+    dialect: "sqlite",
+    exec: (query: DBQuery) => database.exec(query),
+    transaction: <T>(fn: (tx: DBExecutor) => Promise<T>) => database.transaction(fn),
+  };
   const db = {
+    dbStorage,
     insert: vi.fn(async (_name: string, row: Row) => {
       rows.set(String(row.id), row);
     }),
@@ -34,18 +51,11 @@ export function fixture(scope: Scope, overrides: Record<string, unknown> = {}) {
     getOptional: vi.fn(async (_name: string, id: number) => rows.get(String(id))),
     getMany: vi.fn(async () => [...rows.values()]),
     transaction: vi.fn(async (fn: (tx: any, context: any) => Promise<unknown>) =>
-      fn(db, { operations: db, native, sql: native }),
+      database.transaction((sql) => fn(db, { operations: db, native: sql, sql })),
     ),
   };
-  const checkpoints = new Map<string, unknown>();
-  const checkpointStorage = {
-    getCheckpoint: vi.fn(async (name: string) => checkpoints.get(name)),
-    saveCheckpoint: vi.fn(async (name: string, checkpoint: unknown) => {
-      checkpoints.set(name, checkpoint);
-    }),
-  };
-  const store =
-    (overrides.localChangeStore as ILocalChangeStore | undefined) ?? createTestLocalChangeStore();
+  const store = createLocalChangeStore(dbStorage as never);
+  const ready = store.initialize();
   const streams: Array<{ options: any; cleanup: ReturnType<typeof vi.fn> }> = [];
   const pushed: any[][] = [];
   let pushGate: Promise<void> | undefined;
@@ -79,30 +89,37 @@ export function fixture(scope: Scope, overrides: Record<string, unknown> = {}) {
     syncAdapter: scope === "global" ? adapter : undefined,
     db,
     changeBus,
-    localChangeStore: store,
-    checkpointStorage,
+    checkpointSerializer: () => asIs,
     onSyncError,
     onRemoteChangesCommitted,
     ...overrides,
   };
-  const createHandler = () =>
-    scope === "global"
-      ? new GlobalSyncHandler(config as never)
-      : new CollectionSyncHandler(config as never);
-  let handler = createHandler();
+  // Created on first use, so a test can still change the adapter before.
+  let current: SyncHandler<any, any, any> | undefined;
+  const handlerOf = () => (current ??= new SyncHandler<any, any, any>(config as never));
   return {
     rows,
-    native,
     db,
-    checkpoints,
-    checkpointStorage,
     store,
+    ready,
     streams,
     pushed,
     adapter,
+    changeBus,
     published,
     onSyncError,
     onRemoteChangesCommitted,
+    get handler() {
+      return handlerOf();
+    },
+    checkpoint: async () => {
+      await ready;
+      return store.getCheckpoint("todos");
+    },
+    setCheckpoint: async (checkpoint: string) => {
+      await ready;
+      await store.saveCheckpoint("todos", checkpoint);
+    },
     holdPushes() {
       let release!: () => void;
       pushGate = new Promise<void>((resolve) => (release = resolve));
@@ -111,29 +128,33 @@ export function fixture(scope: Scope, overrides: Record<string, unknown> = {}) {
         release();
       };
     },
-    start() {
-      if (handler instanceof GlobalSyncHandler) handler.start();
-      else handler.start("todos" as never);
+    async start() {
+      await ready;
+      if (scope === "global") handlerOf().startAll();
+      else handlerOf().startCollectionSync("todos");
     },
     stop() {
-      if (handler instanceof GlobalSyncHandler) handler.stop();
-      else handler.stop("todos" as never);
+      if (scope === "global") handlerOf().stopAll();
+      else handlerOf().stopCollectionSync("todos");
     },
     /** Push outbox events written by `writeLocally`, as another tab's writes are announced. */
     notifyOutboxChanged() {
-      if (handler instanceof GlobalSyncHandler) handler.notifyOutboxChanged();
-      else handler.notifyOutboxChanged(["todos"] as never);
+      handlerOf().notifyOutboxChanged(["todos"]);
     },
     retryRejectedPushes() {
-      handler.retryRejectedPushes();
+      handlerOf().retryRejectedPushes();
     },
-    /** Stop the handler and replace it with a new one over the same rows and store, as a reload does. */
+    /** Replace the handler with a new one over the same rows and store, as a reload does. */
     reload() {
-      this.stop();
-      handler = createHandler();
+      current?.dispose();
+      current = undefined;
+    },
+    dispose() {
+      current?.dispose();
     },
     /** A committed local write: the row and its outbox event. */
     async writeLocally(event: StoredChangeBusEvent) {
+      await ready;
       if (event.type === "delete") rows.delete(event.recordId);
       else rows.set(event.recordId, event.data as Row);
       await store.appendEvents([event]);
