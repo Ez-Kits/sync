@@ -144,9 +144,9 @@ export async function executeLocalMutations<T>(
     },
     persistOutboxEvent: async (context: LocalMutationTransactionContext<any>) => {
       if (applied.length === 0) return;
-      await localChangeStore.appendEvents(applied.map(toStoredChangeBusEvent), context.native);
+      await localChangeStore.appendEvents(applied.map(toStoredChangeBusEvent), context.sql);
       const localOnly = applied.filter(isLocalOnly).map(({ eventId }) => eventId);
-      if (localOnly.length > 0) await localChangeStore.deleteEvents(localOnly, context.native);
+      if (localOnly.length > 0) await localChangeStore.deleteEvents(localOnly, context.sql);
     },
   });
   return result;

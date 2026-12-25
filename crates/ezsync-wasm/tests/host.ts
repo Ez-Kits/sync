@@ -9,9 +9,9 @@ import { pathToFileURL } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
 import initSqlJs from "sql.js";
 
-/** Where `./scripts/wasm-size.sh` writes the build. Loaded at run time, so type checks pass
+/** Where `./scripts/build-wasm.sh` writes the build. Loaded at run time, so type checks pass
  * without it. */
-const build = join(import.meta.dirname, "../../../target/wasm-size");
+const build = join(import.meta.dirname, "../../../packages/client-core/wasm");
 
 /** A pull stream's sink (`Sink` in `src/lib.rs`). */
 export interface Sink {
@@ -32,24 +32,39 @@ export interface Engine {
   retryRejected(): void;
   parkedIds(): string[];
   discard(eventId: string): Promise<void>;
+  free(): void;
+}
+
+/** The `ez_sync_*` tables (`Store` in `src/lib.rs`); `sql` is the host or a transaction. */
+export interface Store {
+  initialize(sql: object): Promise<void>;
   appendEvents(sql: object, eventsJson: string): Promise<void>;
-  pendingEvents(): Promise<string>;
-  revision(collection: string, recordId: string): Promise<number | undefined>;
-  upsertRevision(collection: string, recordId: string, rev: number): Promise<void>;
-  checkpoint(collection: string): Promise<string | undefined>;
-  saveCheckpoint(collection: string, checkpoint?: string): Promise<void>;
+  hasAppliedEvent(sql: object, eventId: string): Promise<boolean>;
+  pendingEvents(sql: object, scopeJson?: string): Promise<string>;
+  pendingKeys(sql: object): Promise<string>;
+  deleteEvents(sql: object, ids: string[]): Promise<void>;
+  checkpoint(sql: object, collection: string): Promise<string | undefined>;
+  saveCheckpoint(sql: object, collection: string, checkpoint?: string): Promise<void>;
+  skippedEvents(sql: object, scopeJson?: string): Promise<string>;
+  upsertSkippedEvent(sql: object, entryJson: string): Promise<void>;
+  removeSkippedEvents(sql: object, keysJson: string): Promise<void>;
+  revision(sql: object, collection: string, recordId: string): Promise<number | undefined>;
+  upsertRevision(sql: object, collection: string, recordId: string, rev: number): Promise<void>;
+  removeRevisions(sql: object, collection: string): Promise<void>;
   free(): void;
 }
 
 interface Bindings {
   initSync(options: { module: Uint8Array }): void;
   Engine: new (host: object, configJson: string) => Engine;
+  Store: new (dialect: Dialect) => Store;
 }
 
 const bindings = (await import(pathToFileURL(join(build, "ezsync_wasm.js")).href)) as Bindings;
 bindings.initSync({ module: readFileSync(join(build, "ezsync_wasm_bg.wasm")) });
 
 export const Engine = bindings.Engine;
+export const Store = bindings.Store;
 
 export type Dialect = "sqlite" | "postgres";
 export type Row = Record<string, unknown>;
@@ -143,8 +158,8 @@ export interface Callbacks {
   ): Promise<string | undefined>;
   pull?(checkpoints: Record<string, string>, sink: Sink): void;
   resolve?(remote: Row, local: Row | undefined): unknown;
-  pushRejected?(event: Row, message: string): void;
-  syncError?(message: string): void;
+  pushRejected?(event: Row, error: Error): void;
+  syncError?(error: Error): void;
 }
 
 /** The host object the engine runs on (see `crates/ezsync-wasm/src/lib.rs`). */
@@ -296,15 +311,15 @@ export class TestHost {
     );
   }
 
-  syncError(message: string): void {
-    this.errors.push(message);
-    this.callbacks.syncError?.(message);
+  syncError(error: Error): void {
+    this.errors.push(error.message);
+    this.callbacks.syncError?.(error);
   }
 
   syncSuccess(): void {}
 
-  pushRejected(eventJson: string, message: string): void {
-    this.callbacks.pushRejected?.(JSON.parse(eventJson), message);
+  pushRejected(eventJson: string, error: Error): void {
+    this.callbacks.pushRejected?.(JSON.parse(eventJson), error);
   }
 
   outboxChanged(): void {}

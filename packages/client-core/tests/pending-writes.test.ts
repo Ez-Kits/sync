@@ -58,7 +58,7 @@ function tabs() {
   installTabs();
   const rows = createEngine();
   const store = atomicMemoryStore();
-  const group = storageGroup();
+  const group = storageGroup(store);
   return { store, adapter: () => makeDb(rows, store, group.join()) };
 }
 

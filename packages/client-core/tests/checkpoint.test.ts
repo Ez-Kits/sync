@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import * as publicAPI from "../src";
 import { createCheckpointStorage } from "../src/checkpoint-storage";
+import type { DBExecutor } from "../src/db-storage";
 import { createSyncClient } from "../src/sync-client";
 import { createTestLocalChangeStore } from "./helpers/local-change-store";
 import {
@@ -39,15 +40,32 @@ function pullAdapter() {
   };
 }
 
-/** An adapter whose transactions hand `native` to the store, as real adapters do. */
+/**
+ * An adapter whose transactions run in its storage and hand their executor to the store, as
+ * real adapters do. `transactions` holds the statements of each, in order.
+ */
 function transactionalDb(store = atomicMemoryStore()) {
   const db = makeDb(undefined, store);
-  const native = { transaction: "pull" };
+  const transactions: string[][] = [];
   db.transaction.mockImplementation(async (fn: (tx: any, context: any) => Promise<unknown>) =>
-    fn(db, { operations: db, native }),
+    db.dbStorage.transaction((tx: DBExecutor) => {
+      const statements: string[] = [];
+      transactions.push(statements);
+      const sql: DBExecutor = {
+        exec: (query) => {
+          statements.push(query.sql);
+          return tx.exec(query);
+        },
+      };
+      return fn(db, { operations: db, native: sql, sql });
+    }),
   );
-  return { db, store, native };
+  return { db, store, transactions };
 }
+
+/** Whether `statements` write `table`. */
+const writes = (statements: string[] | undefined, table: string) =>
+  (statements ?? []).some((sql) => /^(INSERT INTO|DELETE FROM) /.test(sql) && sql.includes(table));
 
 test("checkpoint storage is no longer part of the public API", () => {
   for (const name of [
@@ -89,24 +107,23 @@ test("the client stores checkpoints as JSON in its adapter's store by default", 
 });
 
 test("saving no checkpoint also forgets the collection's revisions, in one transaction", async () => {
-  const { db, store, native } = transactionalDb();
+  const { db, store, transactions } = transactionalDb();
   const client = createSyncClient(clientConfig(db));
   const clean = { collection: "todos", recordId: "1" };
   const pending = { collection: "todos", recordId: "2" };
   await store.upsertRevision({ ...clean, rev: 3 });
   await store.upsertRevision({ ...pending, rev: 4 });
   await store.appendEvents([{ id: "e1", type: "update", ...pending, data: {}, createdAt: 1 }]);
-  const save = vi.spyOn(store, "saveCheckpoint");
-  const remove = vi.spyOn(store, "removeRevisions");
 
   // A new checkpoint keeps them.
   await client.saveCheckpoint("todos", "c1");
-  expect(remove).not.toHaveBeenCalled();
+  expect(transactions.some((statements) => writes(statements, "ez_sync_revisions"))).toBe(false);
   expect(await store.getRevision(clean)).toBe(3);
 
   await client.saveCheckpoint("todos", undefined);
-  expect(save).toHaveBeenLastCalledWith("todos", undefined, native);
-  expect(remove).toHaveBeenCalledExactlyOnceWith("todos", native);
+  const reset = transactions.at(-1);
+  expect(writes(reset, "ez_sync_checkpoints")).toBe(true);
+  expect(writes(reset, "ez_sync_revisions")).toBe(true);
   expect(await store.getCheckpoint("todos")).toBeUndefined();
   expect(await store.getRevision(clean)).toBeUndefined();
   expect(await store.getRevision(pending)).toBe(4);
@@ -159,43 +176,36 @@ test("the adapter that syncs a collection serializes its checkpoints, unless the
 
 test("checkpoint calls before initialization wait for the storage and the store", async () => {
   let ready!: () => void;
-  const store = atomicMemoryStore();
-  const db = makeDb(
-    undefined,
-    store,
-    fakeDBStorage({ ready: new Promise<void>((resolve) => (ready = resolve)) }),
-  );
-  const getCheckpoint = vi.spyOn(store, "getCheckpoint");
-  const saveCheckpoint = vi.spyOn(store, "saveCheckpoint");
+  const storage = fakeDBStorage({ ready: new Promise<void>((resolve) => (ready = resolve)) });
+  const db = makeDb(undefined, undefined, storage);
   const client = createSyncClient(clientConfig(db));
   const saved = client.saveCheckpoint("todos", "c1");
   const read = saved.then(() => client.getCheckpoint("todos"));
   await settle();
-  expect(store.initialize).not.toHaveBeenCalled();
-  expect(saveCheckpoint).not.toHaveBeenCalled();
-  expect(getCheckpoint).not.toHaveBeenCalled();
+  expect(storage.transaction).not.toHaveBeenCalled();
+  expect(storage.exec).not.toHaveBeenCalled();
   ready();
   await saved;
   expect(await read).toBe("c1");
-  expect(store.initialize.mock.invocationCallOrder[0]!).toBeLessThan(
-    saveCheckpoint.mock.invocationCallOrder[0]!,
+  // The store's tables come first, in its initializing transaction.
+  expect(storage.transaction.mock.invocationCallOrder[0]!).toBeLessThan(
+    storage.exec.mock.invocationCallOrder[0]!,
   );
   await client.dispose();
 });
 
 test("a checkpoint call fails when the storage cannot initialize", async () => {
   const failure = new Error("storage unavailable");
-  const store = atomicMemoryStore();
-  store.initialize.mockRejectedValue(failure);
-  const client = createSyncClient(clientConfig(makeDb(undefined, store)));
+  const storage = fakeDBStorage();
+  storage.transaction.mockRejectedValue(failure);
+  const client = createSyncClient(clientConfig(makeDb(undefined, undefined, storage)));
   await expect(client.getCheckpoint("todos")).rejects.toBe(failure);
   await expect(client.saveCheckpoint("todos", "c1")).rejects.toBe(failure);
   await client.dispose();
 });
 
 test("a pulled checkpoint is serialized into the adapter's store inside the pull transaction", async () => {
-  const { db, store, native } = transactionalDb();
-  const save = vi.spyOn(store, "saveCheckpoint");
+  const { db, store, transactions } = transactionalDb();
   const adapter = pullAdapter();
   const config = clientConfig(db, {
     collections: [{ ...collection, syncAdapter: adapter }],
@@ -210,8 +220,8 @@ test("a pulled checkpoint is serialized into the adapter's store inside the pull
     checkpoint: { todos: new Stamp(5) },
   });
   await vi.waitFor(async () => expect(await store.getCheckpoint("todos")).toBe("5"));
-  expect(save).toHaveBeenCalledExactlyOnceWith("todos", "5", native);
   expect(db.transaction).toHaveBeenCalledOnce();
+  expect(writes(transactions[0], "ez_sync_checkpoints")).toBe(true);
   await client.dispose();
 
   // A reload over the same database resumes from it.

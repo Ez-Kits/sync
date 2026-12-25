@@ -4,7 +4,8 @@ import { openPGliteEngine } from "@ez-kits/sync-client-storage-pglite/worker";
 import { Column, Entity, PrimaryColumn } from "typeorm";
 import { expect, test, vi } from "vite-plus/test";
 import { defineTypeOrmCollection } from "../src/collection";
-import { createTypeOrmPgDBAdapter, createTypeOrmPgDriver, pgLocalChangeEntities } from "../src/pg";
+import { createTypeOrmPgDBAdapter, createTypeOrmPgDriver } from "../src/pg";
+import { pendingEvents } from "./helpers/outbox";
 
 class Todo {
   id!: string;
@@ -36,7 +37,7 @@ function pgStorage() {
 const rowsOf = async (storage: DBStorage, sql: string) =>
   (await storage.exec({ sql, params: [], method: "all", rowMode: "object" })).rows;
 
-test("a sync client writes through the adapter, its outbox created by the adapter", async () => {
+test("a sync client writes through the adapter, its outbox in the adapter's transactions", async () => {
   const dbStorage = pgStorage();
   const adapter = createTypeOrmPgDBAdapter({ dbStorage, collections: [collection] });
   const client = createSyncClient({
@@ -72,8 +73,8 @@ test("a sync client writes through the adapter, its outbox created by the adapte
     "todos",
   ]);
 
-  // Outbox rows keep their JSON payload and numeric timestamps.
-  const pending = await adapter.localChangeStore.getPendingEvents("todos");
+  // Outbox rows keep their JSON payload.
+  const pending = await pendingEvents(dbStorage, { collection: "todos" });
   // Commit order, whatever the clock said.
   expect(pending.map((event) => `${event.type}:${event.recordId}`)).toEqual([
     "create:a",
@@ -83,11 +84,10 @@ test("a sync client writes through the adapter, its outbox created by the adapte
   ]);
   const created = pending.find((event) => event.type === "create" && event.recordId === "a")!;
   expect(created.data).toEqual({ id: "a", title: "first" });
-  expect(typeof created.createdAt).toBe("number");
 
   // A failing write leaves neither the row nor its outbox event behind.
   await expect(client.collections.todos.insert({ id: "a", title: "duplicate" })).rejects.toThrow();
-  expect(await adapter.localChangeStore.getPendingEvents()).toHaveLength(4);
+  expect(await pendingEvents(dbStorage)).toHaveLength(4);
 
   // Live queries get the typed data source.
   const onData = vi.fn();
@@ -110,7 +110,7 @@ test("adapter transactions roll back together and run one at a time", async () =
     collections: [collection],
     dataSourceOptions: { logging: false },
   });
-  await adapter.localChangeStore.initialize();
+  await adapter.initialize!();
   await expect(
     adapter.transaction(async (tx) => {
       await tx.insert("todos", { id: "x", title: "rolled back" });
@@ -213,14 +213,4 @@ test("writes count their returned rows when the engine does not report changes",
     command: "UPDATE",
   });
   await dbStorage.close();
-});
-
-test("bigint outbox timestamps read back as numbers, keeping nulls", () => {
-  const transformer = pgLocalChangeEntities.events.options.columns.createdAt!.transformer as {
-    to(value: unknown): unknown;
-    from(value: unknown): unknown;
-  };
-  expect(transformer.from("1700000000000")).toBe(1_700_000_000_000);
-  expect(transformer.from(null)).toBeNull();
-  expect(transformer.to(5)).toBe(5);
 });

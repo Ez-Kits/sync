@@ -1,4 +1,5 @@
 import type { DBExecutor, DBStorage } from "@ez-kits/sync-client-core";
+import type { EntityManager } from "typeorm";
 
 /** Rolls back the storage transaction a `ROLLBACK` statement ended; never reaches callers. */
 class RollbackSignal extends Error {}
@@ -88,4 +89,29 @@ export class StorageSession {
     // TypeORM ignores rollback failures, and one that never opened has nothing to undo.
     else await ending.opened.then((open) => open.end(false)).catch(() => undefined);
   }
+}
+
+/** Where a driver connection keeps its {@link StorageSession}. */
+export const STORAGE_SESSION = Symbol("ez-sync storage session");
+
+type SessionHolder = { [STORAGE_SESSION]?: StorageSession };
+
+/**
+ * The storage transaction of a TypeORM transaction's `manager`, which the sync client's own
+ * statements join: they bypass TypeORM, so its query runner sees none of them.
+ */
+export function managerExecutor(manager: EntityManager): DBExecutor {
+  return {
+    async exec(query) {
+      // A `postgres` runner holds its pooled connection once the transaction began; an `expo`
+      // runner shares its driver's only one.
+      const runner = manager.queryRunner as
+        | { databaseConnection?: SessionHolder; driver: { databaseConnection?: SessionHolder } }
+        | undefined;
+      const connection = runner?.databaseConnection ?? runner?.driver.databaseConnection;
+      const session = connection?.[STORAGE_SESSION];
+      if (!session) throw new Error("The transaction does not run on a storage session.");
+      return (await session.transaction()).exec(query);
+    },
+  };
 }

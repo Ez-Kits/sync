@@ -28,7 +28,9 @@ test("pushes carry the database's client id", async () => {
   const store = createTestLocalChangeStore();
   const push = vi.fn(async ({ events, commitChanges }: any) => commitChanges({ events }));
   const db = {
-    transaction: vi.fn(async (fn: any) => fn(db, { operations: db, native: undefined })),
+    transaction: vi.fn(async (fn: any) =>
+      fn(db, { operations: db, native: undefined, sql: undefined as never }),
+    ),
     dbStorage: { isLeader: () => true, onLeaderChange: () => () => {} },
   };
   await store.appendEvents([

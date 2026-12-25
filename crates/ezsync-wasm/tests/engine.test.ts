@@ -3,7 +3,16 @@
  * that cannot open, pushes acknowledged while pulled batches commit, and a 10k-change pull.
  */
 import { describe, expect, test } from "vite-plus/test";
-import { Engine, TestHost, pglite, sqljs, type Database, type Row, type Sink } from "./host.ts";
+import {
+  Engine,
+  Store,
+  TestHost,
+  pglite,
+  sqljs,
+  type Database,
+  type Row,
+  type Sink,
+} from "./host.ts";
 
 const engines = {
   "sql.js": async () => sqljs(),
@@ -21,7 +30,7 @@ async function setup(db: Database, callbacks: ConstructorParameters<typeof TestH
     }),
   );
   await engine.initialize();
-  return { host, engine };
+  return { host, engine, store: new Store(db.dialect) };
 }
 
 const todo = (id: number, title = "x") => ({
@@ -30,27 +39,24 @@ const todo = (id: number, title = "x") => ({
   data: { id, title },
 });
 
-async function write(engine: Engine, host: TestHost, id: number) {
-  await engine.appendEvents(
-    host,
-    JSON.stringify([
-      {
-        type: "create",
-        collection: "todos",
-        data: { id, title: "mine" },
-        eventId: `e${id}`,
-        recordId: `${id}`,
-        createdAt: 1,
-      },
-    ]),
-  );
+async function write(store: Store, host: TestHost, id: number) {
+  const data = { id, title: "mine" };
+  const event = {
+    id: `e${id}`,
+    type: "create",
+    collection: "todos",
+    data,
+    recordId: `${id}`,
+    createdAt: 1,
+  };
+  await store.appendEvents(host, JSON.stringify([event]));
 }
 
 describe.each(Object.entries(engines))("%s", (_name, open) => {
   test("a failed batch rolls back the app's rows and the checkpoint", async () => {
     const db = await open();
     const streams: Sink[] = [];
-    const { host, engine } = await setup(db, { pull: (_c, sink) => streams.push(sink) });
+    const { host, engine, store } = await setup(db, { pull: (_c, sink) => streams.push(sink) });
     engine.start(0);
     await host.idle();
     // The second change has no object to apply: the whole batch fails.
@@ -61,7 +67,7 @@ describe.each(Object.entries(engines))("%s", (_name, open) => {
     );
     await host.idle();
     expect(await host.rows()).toEqual({});
-    expect(await engine.checkpoint("todos")).toBeUndefined();
+    expect(await store.checkpoint(host, "todos")).toBeUndefined();
     expect(host.errors).toContain("ez_sync: a change's data must be an object");
     engine.stop(0);
     engine.free();
@@ -71,20 +77,21 @@ describe.each(Object.entries(engines))("%s", (_name, open) => {
   test("a transaction that cannot open fails with the storage's error", async () => {
     const db = await open();
     const { host, engine } = await setup(db);
-    const failing: Database = {
-      ...db,
-      transaction: () => Promise.reject(new Error("database is locked")),
-    };
+    const locked = new Error("database is locked");
+    const failing: Database = { ...db, transaction: () => Promise.reject(locked) };
     const broken = new Engine(
       new TestHost(failing),
       JSON.stringify({ dialect: db.dialect, channels: [] }),
     );
-    await expect(broken.initialize()).rejects.toBe("database is locked");
+    // The storage's own error, not a copy.
+    await expect(broken.initialize()).rejects.toBe(locked);
     const empty = new Engine(
       new TestHost({ ...db, transaction: () => Promise.resolve() }),
       JSON.stringify({ dialect: db.dialect, channels: [] }),
     );
-    await expect(empty.initialize()).rejects.toBe("ez_sync: the transaction ended before it ran");
+    await expect(empty.initialize()).rejects.toThrow(
+      new Error("ez_sync: the transaction ended before it ran"),
+    );
     broken.free();
     empty.free();
     engine.free();
@@ -96,7 +103,7 @@ describe.each(Object.entries(engines))("%s", (_name, open) => {
     const db = await open();
     const streams: Sink[] = [];
     const pushed: string[] = [];
-    const { host, engine } = await setup(db, {
+    const { host, engine, store } = await setup(db, {
       async push(events, _clientId, ack) {
         pushed.push(...events.map((event) => event.eventId as string));
         // Pull a batch while this push is in flight.
@@ -109,11 +116,11 @@ describe.each(Object.entries(engines))("%s", (_name, open) => {
     engine.start(0);
     await host.idle();
     for (let id = 1; id <= 20; id += 1) {
-      await write(engine, host, id);
+      await write(store, host, id);
       engine.notifyOutboxChanged(["todos"]);
     }
     await host.idle();
-    expect(JSON.parse(await engine.pendingEvents())).toEqual([]);
+    expect(JSON.parse(await store.pendingEvents(host))).toEqual([]);
     expect(pushed.toSorted()).toEqual(Array.from({ length: 20 }, (_, i) => `e${i + 1}`).toSorted());
     const rows = await host.rows();
     expect(Object.keys(rows).filter((key) => Number(key) > 1000).length).toBeGreaterThan(0);
@@ -126,7 +133,7 @@ describe.each(Object.entries(engines))("%s", (_name, open) => {
     const db = await open();
     const streams: Sink[] = [];
     const committed: Row[] = [];
-    const { host, engine } = await setup(db, { pull: (_c, sink) => streams.push(sink) });
+    const { host, engine, store } = await setup(db, { pull: (_c, sink) => streams.push(sink) });
     host.remoteCommitted = (eventsJson?: string) => {
       committed.push(...(JSON.parse(eventsJson!) as Row[]));
     };
@@ -140,7 +147,7 @@ describe.each(Object.entries(engines))("%s", (_name, open) => {
     console.log(`${db.dialect}: 10k-change pull in ${Math.round(ms)} ms`);
     expect(committed).toHaveLength(10_000);
     expect(Object.keys(await host.rows())).toHaveLength(10_000);
-    expect(await engine.checkpoint("todos")).toBe("c10k");
+    expect(await store.checkpoint(host, "todos")).toBe("c10k");
     engine.stop(0);
     engine.free();
     await db.close();

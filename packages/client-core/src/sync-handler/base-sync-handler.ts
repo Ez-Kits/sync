@@ -259,7 +259,7 @@ export abstract class BaseSyncHandler<
       needsPush = false;
       const skipped = await this.config.localChangeStore.getSkippedRemoteEvents(
         undefined,
-        context.native,
+        context.sql,
       );
       const skippedKeys = new Set(skipped.map(recordKeyString));
       for (const event of changes) {
@@ -269,7 +269,7 @@ export abstract class BaseSyncHandler<
         await apply(resolved.event, tx);
         applied.push(resolved.event);
       }
-      await this.saveCheckpointMap(checkpoint, context.native);
+      await this.saveCheckpointMap(checkpoint, context.sql);
     });
 
     this.config.changeBus.publishRemoteBatch(applied);
@@ -617,23 +617,23 @@ export abstract class BaseSyncHandler<
 
     const store = this.config.localChangeStore;
     let applied: ChangeBusEvent<SyncHandlerDataMap<C>>[] = [];
-    await this.config.db.transaction(async (tx, { native }) => {
+    await this.config.db.transaction(async (tx, { sql }) => {
       applied = [];
-      if (eventIds.length > 0) await store.deleteEvents(eventIds, native);
+      if (eventIds.length > 0) await store.deleteEvents(eventIds, sql);
 
-      const storedRevOf = async (key: RecordKey) => (await store.getRevision(key, native)) ?? 0;
+      const storedRevOf = async (key: RecordKey) => (await store.getRevision(key, sql)) ?? 0;
       const settledKeys: RecordKey[] = [];
       // Read once, when a record is left with no pending writes.
       let skippedEvents: Map<string, unknown> | undefined;
       for (const [recordKey, key] of affectedKeys) {
         const acknowledgedRev = acknowledgedRevs.get(recordKey);
         if (acknowledgedRev !== undefined && acknowledgedRev > (await storedRevOf(key))) {
-          await store.upsertRevision({ ...key, rev: acknowledgedRev }, native);
+          await store.upsertRevision({ ...key, rev: acknowledgedRev }, sql);
         }
-        const remaining = await store.getPendingEvents(key, native);
+        const remaining = await store.getPendingEvents(key, sql);
         if (remaining.length > 0) continue;
         skippedEvents ??= new Map(
-          (await store.getSkippedRemoteEvents(undefined, native)).map((entry) => [
+          (await store.getSkippedRemoteEvents(undefined, sql)).map((entry) => [
             recordKeyString(entry),
             entry.event,
           ]),
@@ -647,12 +647,12 @@ export abstract class BaseSyncHandler<
           if (rev !== undefined && rev <= (await storedRevOf(key))) continue;
           await this.applyAnyCollectionEvent(skipped, tx);
           applied.push(skipped);
-          if (rev !== undefined) await store.upsertRevision({ ...key, rev }, native);
+          if (rev !== undefined) await store.upsertRevision({ ...key, rev }, sql);
         }
       }
 
       // Removed with the acknowledgement: a failed transaction keeps them for the retry.
-      if (settledKeys.length > 0) await store.removeSkippedRemoteEvents(settledKeys, native);
+      if (settledKeys.length > 0) await store.removeSkippedRemoteEvents(settledKeys, sql);
     });
 
     for (const eventId of eventIds) this.parked.forget(eventId);

@@ -1,7 +1,12 @@
-import { exports } from "cloudflare:workers";
-import { createSyncClient, primaryKeyOf, recordIdOf } from "@ez-kits/sync-client-core";
+import { env, exports } from "cloudflare:workers";
+import {
+  createSyncClient,
+  primaryKeyOf,
+  recordIdOf,
+  type DBExecutor,
+  type DBStorage,
+} from "@ez-kits/sync-client-core";
 import { vi } from "vite-plus/test";
-import { atomicMemoryStore, fakeDBStorage } from "../../client-core/tests/helpers/storage.ts";
 import {
   createDurableObjectSyncAdapter,
   PING,
@@ -148,8 +153,45 @@ function loggingFetch(log: SocketLog): FetchLike {
   };
 }
 
-/** In-memory rows per collection, keyed by record id, behind core's DB adapter contract. */
-export function memoryDb(store = atomicMemoryStore()) {
+let databases = 0;
+
+/**
+ * A device's database: SQLite in a Durable Object of its own ({@link DeviceDatabase}), always
+ * this context's leader. A transaction holds it; statements sent outside wait until it ends.
+ */
+export function deviceStorage(): DBStorage {
+  const name = `device-${++databases}`;
+  const database = env.DEVICE_DATABASE.get(env.DEVICE_DATABASE.idFromName(name));
+  const execute: DBExecutor["exec"] = async ({ sql, params, rowMode }) => ({
+    // The stub's RPC types cannot describe `unknown` rows.
+    rows: await (database.exec(sql, params, rowMode) as Promise<unknown[]>),
+  });
+  let tail: Promise<unknown> = Promise.resolve();
+  const exclusive = <T>(run: () => Promise<T>): Promise<T> => {
+    const result = tail.then(run);
+    tail = result.catch(() => undefined);
+    return result;
+  };
+  const never = () => () => {};
+  return {
+    dialect: "sqlite",
+    key: name,
+    ready: Promise.resolve(),
+    role: "leader",
+    exec: (query) => exclusive(() => execute(query)),
+    transaction: (fn) => exclusive(() => fn({ exec: execute })),
+    onRoleChange: never,
+    onInvalidate: never,
+    onError: never,
+    close: async () => {},
+  };
+}
+
+/**
+ * In-memory rows per collection, keyed by record id, behind core's DB adapter contract. The
+ * client keeps its outbox in `dbStorage`: a new adapter over a device's storage is a reload.
+ */
+export function memoryDb(dbStorage = deviceStorage()) {
   const tables = new Map<string, Map<string, Row>>(
     collections.map(({ name }) => [name, new Map()]),
   );
@@ -159,8 +201,7 @@ export function memoryDb(store = atomicMemoryStore()) {
   const keyOf = (name: string, id: unknown) => recordIdOf(config(name), id);
   const db: any = {
     tables,
-    dbStorage: fakeDBStorage(),
-    localChangeStore: store,
+    dbStorage,
     queryBuilder: tables,
     querySchema: { todos: {}, notes: {}, pairs: {}, groups: {}, members: {} },
     insert: async (name: string, row: Row) => {
@@ -178,9 +219,9 @@ export function memoryDb(store = atomicMemoryStore()) {
     get: async (name: string, id: unknown) => tables.get(name)!.get(keyOf(name, id)),
     getMany: async (name: string) => [...tables.get(name)!.values()],
     transaction: async (fn: (tx: any, context: any) => Promise<unknown>) =>
-      fn(db, { operations: db, native: undefined }),
+      fn(db, { operations: db, native: undefined, sql: dbStorage }),
     commitLocalMutation: async ({ mutate, persistOutboxEvent }: any) => {
-      const context = { operations: db, native: db };
+      const context = { operations: db, native: db, sql: dbStorage };
       await mutate(context);
       await persistOutboxEvent(context);
     },
@@ -202,8 +243,7 @@ export interface DeviceOptions {
   /** `"http"` forces polling, every 50 ms. Default: `"socket"`. */
   mode?: Mode;
   url?: string;
-  /** Reuse a stopped device's outbox and checkpoints, as a restarted app would. */
-  store?: ReturnType<typeof atomicMemoryStore>;
+  /** Another tab's adapter, or `memoryDb(storage)` to reload a stopped device's database. */
   db?: ReturnType<typeof memoryDb>;
   WebSocket?: WebSocketConstructor;
   /** Runs once a socket is accepted, before the client sees it open (and sends its pull). */
@@ -216,8 +256,7 @@ export function device({
   user,
   mode = "socket",
   url = URL,
-  store,
-  db = memoryDb(store),
+  db = memoryDb(),
   WebSocket,
   beforeOpen,
   extra,

@@ -8,12 +8,12 @@ This page gives you the mental model. You do not need it to get started, but it 
 application
    │  client.collections.*, liveQuery, startSync / stopSync
    ▼
-sync client           (@ez-kits/sync-client-core)
-   │  change bus · pull and push · tab channel
+sync client           (@ez-kits/sync-client-core, on the Rust sync core in WebAssembly)
+   │  change bus · pull and push · tab channel · the outbox, checkpoints, ...
    ├──────────────►  sync adapter (Firestore, Realtime Database, Durable Objects, your own)
    ▼
 DB adapter            (Drizzle, TypeORM)
-   │  CRUD for collections · the local-change store (outbox, checkpoints, ...)
+   │  CRUD for collections · transactions
    ▼
 DB storage            (exec, transaction, dialect, role)
    │  leader election and forwarding across tabs

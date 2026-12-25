@@ -1,19 +1,14 @@
 #!/usr/bin/env bash
-# Build the browser core and report its size. Fails when the gzipped module passes the hard
-# limit; warns past the target. Needs the wasm32-unknown-unknown target, wasm-bindgen-cli
-# 0.2.100 and binaryen's wasm-opt on PATH (or WASM_OPT=<path>).
+# Build the browser core (scripts/build-wasm.sh) and report its size. Fails when the gzipped
+# module passes the hard limit; warns past the target.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 TARGET_KB=${TARGET_KB:-80}
 LIMIT_KB=${LIMIT_KB:-120}
-OUT=target/wasm-size
-WASM_OPT=${WASM_OPT:-wasm-opt}
+OUT=packages/client-core/wasm
 
-cargo build -q -p ezsync-wasm --target wasm32-unknown-unknown --release
-rm -rf "$OUT" && mkdir -p "$OUT"
-wasm-bindgen --target web --out-dir "$OUT" target/wasm32-unknown-unknown/release/ezsync_wasm.wasm
-"$WASM_OPT" -Oz --all-features "$OUT/ezsync_wasm_bg.wasm" -o "$OUT/ezsync_wasm_bg.wasm"
+./scripts/build-wasm.sh
 
 kb() { awk "BEGIN { printf \"%.1f\", $1 / 1024 }"; }
 wasm_raw=$(wc -c <"$OUT/ezsync_wasm_bg.wasm")

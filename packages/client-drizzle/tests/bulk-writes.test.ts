@@ -7,6 +7,7 @@ import { expect, test } from "vite-plus/test";
 import { defineDrizzleCollection } from "../src/collection";
 import { createDrizzlePgDBAdapter } from "../src/pg";
 import { createDrizzleSqliteDBAdapter } from "../src/sqlite";
+import { pendingEvents } from "./helpers/outbox";
 
 const run = (sql: string) => ({ sql, params: [], method: "run" as const });
 const SCHEMA =
@@ -82,9 +83,7 @@ function build(dbStorage: DBStorage, collections: readonly unknown[], dbAdapter:
       })
     ).rows;
   const pending = async () =>
-    (await dbAdapter.localChangeStore.getPendingEvents()).map(
-      (e: any) => `${e.collection}:${e.type}:${e.recordId}`,
-    );
+    (await pendingEvents(dbStorage)).map((e) => `${e.collection}:${e.type}:${e.recordId}`);
   return { client, rows, pending };
 }
 

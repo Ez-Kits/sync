@@ -1,14 +1,25 @@
 import { expectTypeOf, test } from "vite-plus/test";
+import type * as PublicAPI from "../../src";
+import { isLocalMutationCommitted, type LocalMutation } from "../../src/collection/local-mutation";
 import {
   APPLIED_EVENT_RETENTION_MS,
-  isLocalMutationCommitted,
   type RecordKey,
   type ILocalChangeStore,
   type LocalChangeScope,
-  type LocalMutation,
   type StoredChangeBusEvent,
-} from "../../src";
+} from "../../src/local-change-store";
 import { store } from "./fixtures";
+
+test("the outbox store is internal: adapters no longer bring their own", () => {
+  expectTypeOf<typeof PublicAPI>().not.toHaveProperty("APPLIED_EVENT_RETENTION_MS");
+  expectTypeOf<typeof PublicAPI>().not.toHaveProperty("isLocalMutationCommitted");
+  // @ts-expect-error not exported
+  type _Store = PublicAPI.ILocalChangeStore;
+  // @ts-expect-error not exported
+  type _Atomic = PublicAPI.AtomicLocalChangeStore;
+  // @ts-expect-error not exported
+  type _Event = PublicAPI.StoredChangeBusEvent;
+});
 
 test("reads take a collection or one record, and a transaction context", () => {
   expectTypeOf<LocalChangeScope>().toEqualTypeOf<string | RecordKey>();

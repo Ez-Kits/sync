@@ -35,3 +35,5 @@ packages/client-core/docs/
 
 # Rust
 target/
+# Built by scripts/build-wasm.sh
+packages/client-core/wasm/

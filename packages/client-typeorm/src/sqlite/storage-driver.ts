@@ -1,5 +1,5 @@
 import type { DBExecutor, DBStorage } from "@ez-kits/sync-client-core";
-import { StorageSession, statementKind } from "../core/storage-session";
+import { STORAGE_SESSION, StorageSession, statementKind } from "../core/storage-session";
 
 /** What TypeORM's `expo` driver reads from one executed statement. */
 export interface TypeOrmSqliteRunResult {
@@ -50,7 +50,9 @@ async function run(
   return { changes, lastInsertRowId, getAllAsync: async () => rows };
 }
 
-function createConnection(dbStorage: DBStorage): TypeOrmSqliteConnection {
+function createConnection(
+  dbStorage: DBStorage,
+): TypeOrmSqliteConnection & { [STORAGE_SESSION]: StorageSession } {
   const session = new StorageSession(dbStorage);
 
   async function execute(sql: string, params: unknown[]): Promise<TypeOrmSqliteRunResult> {
@@ -78,6 +80,7 @@ function createConnection(dbStorage: DBStorage): TypeOrmSqliteConnection {
     }),
     // The storage belongs to the application; only an open transaction is ended.
     closeAsync: () => session.end(false),
+    [STORAGE_SESSION]: session,
   };
 }
 
