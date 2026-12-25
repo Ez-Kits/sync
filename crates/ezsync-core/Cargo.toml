@@ -9,6 +9,14 @@ rust-version.workspace = true
 
 [dependencies]
 
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = { version = "=0.2.100", default-features = false, optional = true }
+
+[features]
+## In WebAssembly, format and read numbers with JavaScript's `String` and `Number` rather than
+## Rust's float code, which is most of the module's size. No effect on other targets.
+js-numbers = ["dep:wasm-bindgen"]
+
 [dev-dependencies]
 rusqlite = { version = "0.32", features = ["bundled", "limits"] }
 ezsync-conformance.workspace = true
