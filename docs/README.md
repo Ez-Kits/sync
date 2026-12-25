@@ -30,6 +30,8 @@ Task-focused pages. Read them when you need them.
 | [React](guides/react.md)                                   | use the provider and the `useLiveQuery` hook                          |
 | [Node.js and tests](guides/node-and-tests.md)              | run EzSync without workers, in scripts and unit tests                 |
 | [Troubleshooting](guides/troubleshooting.md)               | fix a common error or understand a strange behaviour                  |
+| [Upgrading to 0.5](guides/upgrading.md)                    | move from 0.4 to the Rust sync engine                                 |
+| [Native Rust apps](../crates/ezsync/README.md)             | sync a native app with the `ezsync` crate                             |
 
 ## API reference
 

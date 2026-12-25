@@ -6,6 +6,7 @@ You install EzSync as a few small packages. A typical app needs **four**: the co
 
 - A modern browser with **Web Workers**, **Web Locks** and **BroadcastChannel** (every current Chrome, Edge, Firefox and Safari).
 - A bundler that can load a worker from a module, such as Vite (`new Worker(new URL("./worker.ts", import.meta.url), { type: "module" })`).
+- WebAssembly: the sync engine ships as a `.wasm` file the bundler copies like any `new URL(..., import.meta.url)` asset. With a Content Security Policy, allow `'wasm-unsafe-eval'` in `script-src`. See [Upgrading to 0.5](../guides/upgrading.md#bundling-the-engine).
 - TypeScript is recommended. All packages are ESM only.
 - For Node.js scripts and tests: Node 24 or newer. See [Node.js and tests](../guides/node-and-tests.md).
 
