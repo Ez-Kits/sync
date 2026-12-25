@@ -1,0 +1,17 @@
+{
+  "name": "pull-resumes-from-stored-checkpoint",
+  "description": "Sync starts from the stored checkpoint, which stays until a batch commits.",
+  "adr": [11, 13],
+  "given": {
+    "checkpoint": "c7"
+  },
+  "steps": [
+    "start",
+    {
+      "expect": {
+        "checkpoint": "c7",
+        "streams": 1
+      }
+    }
+  ]
+}

@@ -34,6 +34,12 @@ release. Add a tool name to select part of the graph. For example, run
 
 After any task that changes code, run `vp run test:coverage` at the repo root before calling the task done. Coverage must stay at 100% for statements, branches, functions and lines. If it drops, add tests for the uncovered code until it is back at 100%. Do not lower the thresholds in `vite.config.ts` or add coverage-ignore comments to get there.
 
+The Rust sync core follows the same rule. After any change under `crates/`, run `cargo llvm-cov -p ezsync-core --fail-under-lines 100 --fail-under-functions 100 --fail-under-regions 100`. Regions cover each side of every condition, so this is branch coverage too. Do not exclude code from coverage (`#[coverage(off)]`, `--ignore-filename-regex`) to get there.
+
+# Rust crates
+
+The Rust rewrite lives in `crates/` (see `crates/README.md`). Before calling a Rust change done, run `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, the coverage command above and `./scripts/wasm-size.sh`. A change in sync behaviour comes with a scenario in `crates/ezsync-conformance/scenarios`, which both the TypeScript and the Rust core must pass.
+
 # Git convention
 
 ## Branch

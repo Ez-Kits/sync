@@ -1,0 +1,74 @@
+{
+  "name": "revisions-conflict-replays-local-writes",
+  "description": "A pulled change above the pending range is a conflict; by default the remote row is applied and the local writes replayed over it and pushed after it.",
+  "adr": [20],
+  "revisioned": true,
+  "given": {
+    "rows": {
+      "1": {
+        "id": 1,
+        "title": "x",
+        "done": false
+      }
+    },
+    "revisions": {
+      "1": 4
+    }
+  },
+  "steps": [
+    "start",
+    {
+      "write": {
+        "id": "e1",
+        "type": "update",
+        "recordId": "1",
+        "data": {
+          "title": "mine"
+        }
+      }
+    },
+    {
+      "pull": {
+        "changes": [
+          {
+            "type": "update",
+            "data": {
+              "id": 1,
+              "title": "theirs",
+              "done": true
+            },
+            "rev": 6
+          }
+        ],
+        "checkpoint": "c1"
+      }
+    },
+    {
+      "expect": {
+        "rows": {
+          "1": {
+            "id": 1,
+            "title": "mine",
+            "done": true
+          }
+        },
+        "revisions": {
+          "1": 6
+        }
+      }
+    },
+    "sync",
+    {
+      "expect": {
+        "accepted": ["e1"],
+        "acceptedRevs": {
+          "e1": 7
+        },
+        "pending": [],
+        "revisions": {
+          "1": 7
+        }
+      }
+    }
+  ]
+}

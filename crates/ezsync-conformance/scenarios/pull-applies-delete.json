@@ -1,0 +1,42 @@
+{
+  "name": "pull-applies-delete",
+  "description": "A pulled delete removes the row.",
+  "adr": [11],
+  "given": {
+    "rows": {
+      "1": {
+        "id": 1,
+        "title": "a"
+      },
+      "2": {
+        "id": 2,
+        "title": "b"
+      }
+    }
+  },
+  "steps": [
+    "start",
+    {
+      "pull": {
+        "changes": [
+          {
+            "type": "delete",
+            "id": 1
+          }
+        ],
+        "checkpoint": "c1"
+      }
+    },
+    {
+      "expect": {
+        "rows": {
+          "2": {
+            "id": 2,
+            "title": "b"
+          }
+        },
+        "checkpoint": "c1"
+      }
+    }
+  ]
+}

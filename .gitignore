@@ -32,3 +32,6 @@ packages/client-core/docs/
 
 # Local agent state
 .claude/
+
+# Rust
+target/

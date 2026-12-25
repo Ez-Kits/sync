@@ -1,0 +1,52 @@
+{
+  "name": "discarded-write-releases-its-record",
+  "description": "Discarding a parked write removes it from the outbox and lets the record's later writes go.",
+  "adr": [10],
+  "server": {
+    "rejects": ["e1"]
+  },
+  "steps": [
+    {
+      "write": {
+        "id": "e1",
+        "type": "create",
+        "recordId": "1",
+        "data": {
+          "title": "a"
+        }
+      }
+    },
+    {
+      "write": {
+        "id": "e2",
+        "type": "update",
+        "recordId": "1",
+        "data": {
+          "title": "a2"
+        }
+      }
+    },
+    "start",
+    {
+      "expect": {
+        "parked": ["e1"]
+      }
+    },
+    {
+      "discard": "e1"
+    },
+    "sync",
+    {
+      "expect": {
+        "pending": [],
+        "accepted": ["e2"],
+        "rows": {
+          "1": {
+            "id": 1,
+            "title": "a2"
+          }
+        }
+      }
+    }
+  ]
+}

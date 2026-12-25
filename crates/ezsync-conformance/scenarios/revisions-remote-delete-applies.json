@@ -1,0 +1,40 @@
+{
+  "name": "revisions-remote-delete-applies",
+  "description": "A pulled delete above the stored revision removes a clean row.",
+  "adr": [20],
+  "revisioned": true,
+  "given": {
+    "rows": {
+      "1": {
+        "id": 1,
+        "title": "x"
+      }
+    },
+    "revisions": {
+      "1": 2
+    }
+  },
+  "steps": [
+    "start",
+    {
+      "pull": {
+        "changes": [
+          {
+            "type": "delete",
+            "id": 1,
+            "rev": 3
+          }
+        ],
+        "checkpoint": "c1"
+      }
+    },
+    {
+      "expect": {
+        "rows": {},
+        "revisions": {
+          "1": 3
+        }
+      }
+    }
+  ]
+}

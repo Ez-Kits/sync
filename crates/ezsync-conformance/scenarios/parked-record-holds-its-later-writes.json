@@ -1,0 +1,48 @@
+{
+  "name": "parked-record-holds-its-later-writes",
+  "description": "Later writes of a record with a parked write wait behind it, while other records sync.",
+  "adr": [10],
+  "server": {
+    "rejects": ["e1"]
+  },
+  "steps": [
+    {
+      "write": {
+        "id": "e1",
+        "type": "create",
+        "recordId": "1",
+        "data": {
+          "title": "a"
+        }
+      }
+    },
+    {
+      "write": {
+        "id": "e2",
+        "type": "update",
+        "recordId": "1",
+        "data": {
+          "title": "a2"
+        }
+      }
+    },
+    {
+      "write": {
+        "id": "e3",
+        "type": "create",
+        "recordId": "2",
+        "data": {
+          "title": "b"
+        }
+      }
+    },
+    "start",
+    {
+      "expect": {
+        "accepted": ["e3"],
+        "parked": ["e1"],
+        "pending": ["e1", "e2"]
+      }
+    }
+  ]
+}

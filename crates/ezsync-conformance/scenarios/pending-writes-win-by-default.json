@@ -1,0 +1,65 @@
+{
+  "name": "pending-writes-win-by-default",
+  "description": "Without a resolver, a remote change to a record with pending writes is skipped and the local write is pushed.",
+  "adr": [12],
+  "given": {
+    "rows": {
+      "1": {
+        "id": 1,
+        "title": "a"
+      }
+    }
+  },
+  "steps": [
+    "start",
+    {
+      "write": {
+        "id": "e1",
+        "type": "update",
+        "recordId": "1",
+        "data": {
+          "title": "local"
+        }
+      }
+    },
+    {
+      "pull": {
+        "changes": [
+          {
+            "type": "update",
+            "data": {
+              "id": 1,
+              "title": "remote"
+            }
+          }
+        ],
+        "checkpoint": "c1"
+      }
+    },
+    {
+      "expect": {
+        "rows": {
+          "1": {
+            "id": 1,
+            "title": "local"
+          }
+        },
+        "pending": ["e1"],
+        "checkpoint": "c1"
+      }
+    },
+    "sync",
+    {
+      "expect": {
+        "accepted": ["e1"],
+        "pending": [],
+        "rows": {
+          "1": {
+            "id": 1,
+            "title": "remote"
+          }
+        }
+      }
+    }
+  ]
+}

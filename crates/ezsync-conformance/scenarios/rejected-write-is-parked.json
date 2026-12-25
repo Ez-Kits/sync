@@ -1,0 +1,48 @@
+{
+  "name": "rejected-write-is-parked",
+  "description": "A refused write is parked and reported once; writes to other records are still pushed.",
+  "adr": [10],
+  "server": {
+    "rejects": ["e2"]
+  },
+  "steps": [
+    {
+      "write": {
+        "id": "e1",
+        "type": "create",
+        "recordId": "1",
+        "data": {
+          "title": "a"
+        }
+      }
+    },
+    {
+      "write": {
+        "id": "e2",
+        "type": "create",
+        "recordId": "2",
+        "data": {
+          "title": "b"
+        }
+      }
+    },
+    {
+      "write": {
+        "id": "e3",
+        "type": "create",
+        "recordId": "3",
+        "data": {
+          "title": "c"
+        }
+      }
+    },
+    "start",
+    {
+      "expect": {
+        "accepted": ["e1", "e3"],
+        "parked": ["e2"],
+        "pending": ["e2"]
+      }
+    }
+  ]
+}

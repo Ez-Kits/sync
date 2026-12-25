@@ -1,0 +1,32 @@
+{
+  "name": "create-then-delete-both-pushed",
+  "description": "A record created and deleted before a push sends both events in order.",
+  "adr": [5, 9],
+  "steps": [
+    {
+      "write": {
+        "id": "e1",
+        "type": "create",
+        "recordId": "1",
+        "data": {
+          "title": "a"
+        }
+      }
+    },
+    {
+      "write": {
+        "id": "e2",
+        "type": "delete",
+        "recordId": "1"
+      }
+    },
+    "start",
+    {
+      "expect": {
+        "accepted": ["e1", "e2"],
+        "pending": [],
+        "rows": {}
+      }
+    }
+  ]
+}

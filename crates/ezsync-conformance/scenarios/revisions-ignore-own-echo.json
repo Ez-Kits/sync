@@ -1,0 +1,68 @@
+{
+  "name": "revisions-ignore-own-echo",
+  "description": "A pulled change within the pending writes' revisions is taken as the device's own echo and does not overwrite them.",
+  "adr": [20],
+  "revisioned": true,
+  "given": {
+    "rows": {
+      "1": {
+        "id": 1,
+        "title": "x"
+      }
+    },
+    "revisions": {
+      "1": 4
+    }
+  },
+  "steps": [
+    "start",
+    {
+      "write": {
+        "id": "e1",
+        "type": "update",
+        "recordId": "1",
+        "data": {
+          "title": "mine"
+        }
+      }
+    },
+    {
+      "pull": {
+        "changes": [
+          {
+            "type": "update",
+            "data": {
+              "id": 1,
+              "title": "mine"
+            },
+            "rev": 5
+          }
+        ],
+        "checkpoint": "c1"
+      }
+    },
+    {
+      "expect": {
+        "rows": {
+          "1": {
+            "id": 1,
+            "title": "mine"
+          }
+        }
+      }
+    },
+    "sync",
+    {
+      "expect": {
+        "accepted": ["e1"],
+        "acceptedRevs": {
+          "e1": 5
+        },
+        "revisions": {
+          "1": 5
+        },
+        "pending": []
+      }
+    }
+  ]
+}

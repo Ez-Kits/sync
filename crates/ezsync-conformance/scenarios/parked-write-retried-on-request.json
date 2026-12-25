@@ -1,0 +1,47 @@
+{
+  "name": "parked-write-retried-on-request",
+  "description": "Parked writes are pushed again by retryRejectedPushes once the server accepts them.",
+  "adr": [10],
+  "server": {
+    "rejects": ["e1"]
+  },
+  "steps": [
+    {
+      "write": {
+        "id": "e1",
+        "type": "create",
+        "recordId": "1",
+        "data": {
+          "title": "a"
+        }
+      }
+    },
+    {
+      "write": {
+        "id": "e2",
+        "type": "update",
+        "recordId": "1",
+        "data": {
+          "title": "a2"
+        }
+      }
+    },
+    "start",
+    {
+      "expect": {
+        "parked": ["e1"],
+        "pending": ["e1", "e2"]
+      }
+    },
+    {
+      "server": {}
+    },
+    "retryRejected",
+    {
+      "expect": {
+        "accepted": ["e1", "e2"],
+        "pending": []
+      }
+    }
+  ]
+}
