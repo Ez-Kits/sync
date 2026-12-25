@@ -278,6 +278,8 @@ pub struct ClientBuilder {
     path: Option<PathBuf>,
     keys: Vec<KeyConfig>,
     transport: Option<Rc<dyn Transport>>,
+    #[cfg(feature = "durable-object")]
+    durable_object: Option<crate::DurableObject>,
     revisioned: bool,
     resolver: Option<Box<ResolverFn>>,
 }
@@ -310,6 +312,15 @@ impl ClientBuilder {
         self
     }
 
+    /// Sync every collection with a Durable Object (`@ez-kits/sync-durable-object/server`),
+    /// with revisions on.
+    #[cfg(feature = "durable-object")]
+    pub fn durable_object(mut self, durable_object: crate::DurableObject) -> ClientBuilder {
+        self.durable_object = Some(durable_object);
+        self.revisioned = true;
+        self
+    }
+
     /// Whether the transport keeps record revisions (ADR-20), as the Durable Object one does.
     pub fn revisioned(mut self, revisioned: bool) -> ClientBuilder {
         self.revisioned = revisioned;
@@ -326,9 +337,22 @@ impl ClientBuilder {
         self
     }
 
+    /// The transport: a Durable Object's, or the one given.
+    fn take_transport(&mut self) -> Option<Rc<dyn Transport>> {
+        #[cfg(feature = "durable-object")]
+        if let Some(durable_object) = self.durable_object.take() {
+            return Some(Rc::new(crate::durable_object::DurableObjectTransport::new(
+                durable_object,
+                self.keys.clone(),
+            )));
+        }
+        self.transport.take()
+    }
+
     /// Open the database, create the tables when missing, and return the client, not syncing
     /// yet ([`Client::start`]).
-    pub async fn build(self) -> Result<Client, Error> {
+    pub async fn build(mut self) -> Result<Client, Error> {
+        let transport = self.take_transport();
         for keys in &self.keys {
             keys.fields()?;
         }
@@ -349,9 +373,8 @@ impl ClientBuilder {
             pull: RefCell::new(PullStates::new(collections.clone())),
             db: db.clone(),
         });
-        let synced = self.transport.is_some();
-        let channels = self
-            .transport
+        let synced = transport.is_some();
+        let channels = transport
             .map(|transport| ChannelConfig {
                 name: "global".into(),
                 collections: collections.clone(),

@@ -61,6 +61,8 @@
 //! ```
 
 mod client;
+#[cfg(feature = "durable-object")]
+mod durable_object;
 mod runtime;
 mod sqlite;
 mod value;
@@ -68,6 +70,8 @@ mod value;
 pub use client::{
     Change, ChangeKind, Client, ClientBuilder, Collection, Conflict, Error, Resolution, SyncEvent,
 };
+#[cfg(feature = "durable-object")]
+pub use durable_object::DurableObject;
 pub use ezsync_core as core;
 pub use ezsync_core::pull_state::CollectionPullState;
 pub use ezsync_core::PrimaryKey;

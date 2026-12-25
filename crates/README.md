@@ -2,14 +2,14 @@
 
 EzSync's sync engine, rewritten in Rust so one implementation serves the browser (compiled to WebAssembly, behind the unchanged `@ez-kits/sync-client-core` API) and native apps (the `ezsync` crate). The design is in the architecture plan; `architecture.md` at the repo root holds the rules the engine implements.
 
-| Crate                | Role                                                                                                                                    |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `ezsync-core`        | The engine: every sync rule and the `ez_sync_*` tables, with no I/O of its own. `no_std` + `alloc`, so it compiles to small WebAssembly |
-| `ezsync-protocol`    | The Durable Object wire messages, matching `packages/sync-durable-object/src/protocol.ts`                                               |
-| `ezsync-wasm`        | wasm-bindgen glue, wrapped by `@ez-kits/sync-client-core`                                                                               |
-| `ezsync`             | The native crate: a client over SQLite (rusqlite) with typed collections, a change stream, pause and resume                             |
-| `ezsync-macros`      | `#[derive(Collection)]`, re-exported by `ezsync`                                                                                        |
-| `ezsync-conformance` | Scenario files both the TypeScript and the Rust core must pass, and their Rust model                                                    |
+| Crate                | Role                                                                                                                                          |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ezsync-core`        | The engine: every sync rule and the `ez_sync_*` tables, with no I/O of its own. `no_std` + `alloc`, so it compiles to small WebAssembly       |
+| `ezsync-protocol`    | The Durable Object wire messages, matching `packages/sync-durable-object/src/protocol.ts`                                                     |
+| `ezsync-wasm`        | wasm-bindgen glue, wrapped by `@ez-kits/sync-client-core`                                                                                     |
+| `ezsync`             | The native crate: a client over SQLite (rusqlite) with typed collections, a change stream, pause and resume, and the Durable Object transport |
+| `ezsync-macros`      | `#[derive(Collection)]`, re-exported by `ezsync`                                                                                              |
+| `ezsync-conformance` | Scenario files both the TypeScript and the Rust core must pass, and their Rust model                                                          |
 
 ## Core modules
 

@@ -539,6 +539,12 @@ importers:
       '@ez-kits/sync-client-core':
         specifier: workspace:^
         version: link:../client-core
+      '@ez-kits/sync-client-storage-sqljs':
+        specifier: workspace:*
+        version: link:../client-storage-sqljs
+      '@types/node':
+        specifier: ^25.5.0
+        version: 25.5.0
       '@typescript/native-preview':
         specifier: 'catalog:'
         version: typescript@7.0.2
