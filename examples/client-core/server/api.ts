@@ -3,7 +3,7 @@ import type { Plugin } from "vite-plus";
 
 /**
  * A tiny sync backend, kept in memory by the dev server. It follows the contract in
- * docs/extending/custom-sync-adapter.md:
+ * docs/backends/custom.md:
  *
  *   GET  /api/sync/<collection>?since=<cursor>  → { changes, cursor }
  *   POST /api/sync  { events }                  → 200, or 422 when an event is refused

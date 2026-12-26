@@ -1,6 +1,10 @@
-# React
+---
+title: Use it with React
+description: Add the provider, and read data with a hook.
+buildsOn: [getting-started/quick-start, backends/custom]
+---
 
-`@ez-kits/sync-client-react` gives you a provider and two hooks.
+`@ez-kits/sync-client-react` gives you a provider and four hooks.
 
 ```bash
 npm install @ez-kits/sync-client-react
@@ -10,22 +14,26 @@ npm install @ez-kits/sync-client-react
 
 `createSyncClientReact` takes **exactly the same options** as `createSyncClient`, creates the client, and returns typed React helpers bound to it. Call it once, at module level:
 
-```ts
-// src/sync.ts
+```ts file=src/sync.ts
 import { createSyncClientReact } from "@ez-kits/sync-client-react";
 
-export const { syncClient, SyncClientProvider, useSyncClient, useLiveQuery } =
-  createSyncClientReact({
-    collections: [todosCollection],
-    dbAdapter,
-    syncAdapter, // optional
-  });
+export const {
+  syncClient,
+  SyncClientProvider,
+  useSyncClient,
+  useLiveQuery,
+  usePendingWrites,
+  usePullState,
+} = createSyncClientReact({
+  collections: [todosCollection],
+  dbAdapter,
+  syncAdapter, // optional
+});
 ```
 
 Wrap your app in the provider:
 
-```tsx
-// src/main.tsx
+```tsx file=src/main.tsx
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { SyncClientProvider } from "./sync";
@@ -43,6 +51,8 @@ createRoot(document.getElementById("root")!).render(
 | `SyncClientProvider` | A provider component. Hooks must be used inside it.                                  |
 | `useSyncClient()`    | Returns the client inside a component.                                               |
 | `useLiveQuery(opts)` | Runs a live query and returns `{ data, isPending, error }`.                          |
+| `usePendingWrites()` | Follows the writes that the backend has not confirmed yet.                           |
+| `usePullState()`     | Follows the first download.                                                          |
 
 ## Read data with `useLiveQuery`
 
@@ -78,6 +88,7 @@ function OpenTodos({ search }: { search: string }) {
 - `error` is set when a run fails, next to the last good `data`, and cleared by the next success or a change of `deps`. As above, check `data` before replacing the screen with an error, so a passing failure doesn't blank it.
 - A write that leaves the result unchanged does not re-render the component. The comparison is by value; pass `isEqual` to replace it. See [Unchanged results](reading-data.md#unchanged-results).
 
+> [!TIP]
 > **List what `query` reads in `deps`.** `query` need not be stable: each run uses the latest function, and a new function alone does not restart the live query. When a value in `deps` changes (compared with `Object.is`, like `useEffect` dependencies), the live query restarts and reruns at once. A value missing from `deps` is only picked up on the next change of the watched collections. `collections` may be a new array each render; it is compared by content.
 
 ## Write data
@@ -159,13 +170,13 @@ function SyncLine() {
 `usePullState` follows the pull (see [First sync and pull state](syncing.md#first-sync-and-pull-state)). Render as soon as data is `available`, never block on `caughtUp`:
 
 ```tsx
-function Sessions() {
-  const { available, hasRemoteData, caughtUp, progress } = usePullState(["sessions"]);
+function Todos() {
+  const { available, hasRemoteData, caughtUp, progress } = usePullState(["todos"]);
   if (!available) return <Spinner />;
   if (hasRemoteData === false) return <Onboarding />;
   return (
     <>
-      <SessionList /> {/* a live query: fills in as the pull commits */}
+      <OpenTodos search="" /> {/* a live query: fills in as the pull commits */}
       {!caughtUp && progress.total !== undefined && (
         <small>
           Downloading {progress.pulled} of {progress.total}…
@@ -180,8 +191,7 @@ function Sessions() {
 
 When each user syncs their own data (a per-user Firestore path, or a query that filters by user), give each user their own local database too. Then switching users never mixes rows, pending writes or checkpoints. `createScopedSyncClientReact` builds one client per **scope** from a function:
 
-```ts
-// src/sync.ts
+```ts file=src/sync.ts
 import { createScopedSyncClientReact } from "@ez-kits/sync-client-react";
 
 export const { SyncClientProvider, useSyncClient, useLiveQuery } = createScopedSyncClientReact({
@@ -189,7 +199,7 @@ export const { SyncClientProvider, useSyncClient, useLiveQuery } = createScopedS
     const dbStorage = createSqlJsDBStorage({
       key: `todos:${uid}`, // tabs of the same user share this database
       engineOptions: { indexedDBName: `todos-sqljs:${uid}` },
-      worker: () => new Worker(new URL("./worker.ts", import.meta.url), { type: "module" }),
+      worker: () => new Worker(new URL("./db/worker.ts", import.meta.url), { type: "module" }),
     });
     return {
       collections: [todosCollection],
@@ -236,4 +246,4 @@ function Root() {
 - `StrictMode` is fine. The client lives outside React, so double-mounting does not create a second client.
 - To show an error screen when the database cannot open, you can `await dbStorage.ready` before rendering, and render a message if it rejects.
 - With `createScopedSyncClientReact`, clients are created by the provider instead, and there is no module-level `syncClient`.
-- A complete app is in [examples/todo-react-drizzle-firestore](../../examples/todo-react-drizzle-firestore) (Drizzle) and [examples/todo-react-typeorm-firestore](../../examples/todo-react-typeorm-firestore) (TypeORM). Both use one client per account, with an account switcher.
+- A complete app is in [examples/todo-react-drizzle-firestore](https://github.com/Ez-Kits/sync/tree/main/examples/todo-react-drizzle-firestore) (Drizzle) and [examples/todo-react-typeorm-firestore](https://github.com/Ez-Kits/sync/tree/main/examples/todo-react-typeorm-firestore) (TypeORM). Both use one client per account, with an account switcher.

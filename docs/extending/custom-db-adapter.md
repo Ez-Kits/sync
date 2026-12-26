@@ -1,4 +1,8 @@
-# Custom DB adapter
+---
+title: Another ORM
+description: Write a DB adapter for another ORM, or for plain SQL.
+buildsOn: [getting-started/quick-start]
+---
 
 A **DB adapter** connects a DB storage to a way of querying it: an ORM (Drizzle, TypeORM) or plain SQL. Write one to use another ORM (Kysely, MikroORM, ...) or none at all.
 
@@ -36,8 +40,7 @@ Read these first; each one protects a guarantee.
 
 A collection config is a plain object: `{ name, adapterConfig, primaryField, syncAdapter? }`. `adapterConfig` holds whatever your adapter needs; here, a table name and its columns. The type parameters carry the row types to `client.collections`.
 
-```ts
-// sql-adapter/collection.ts
+```ts file=src/sql-adapter/collection.ts
 import type { CollectionConfig } from "@ez-kits/sync-client-core";
 
 export interface SqlTableConfig {
@@ -76,8 +79,7 @@ export function defineSqlCollection<Row extends Record<string, unknown>>() {
 
 Live queries call `query(adapter.queryBuilder, adapter.querySchema)`. For an ORM, `queryBuilder` is the ORM's database object. For plain SQL, a tiny helper:
 
-```ts
-// sql-adapter/query-builder.ts
+```ts file=src/sql-adapter/query-builder.ts
 import type { DBExecutor } from "@ez-kits/sync-client-core";
 
 export interface SqlQueryBuilder {
@@ -98,8 +100,7 @@ export function queryBuilderFor(executor: DBExecutor): SqlQueryBuilder {
 
 CRUD runs on an **executor**: the storage itself, or a transaction's `tx`. Building the operations from an executor lets you reuse them inside transactions.
 
-```ts
-// sql-adapter/operations.ts
+```ts file=src/sql-adapter/operations.ts
 import type {
   CollectionConfigMap,
   DBAdapterOperations,
@@ -187,14 +188,13 @@ export function createOperations<C extends CollectionConfigMap>(
 }
 ```
 
-Pulled changes are applied through these operations too: EzSync calls `getOptional`, then `update` if the row exists or `insert` if not, and `delete` for deletes. A local `upsert` decides the same way, inside its transaction. One `commitLocalMutation` can carry many rows (a `*Many` call or a `client.transaction`): `mutate` writes them all, then `persistOutboxEvent` saves every event.
+Pulled changes are applied through these operations too: Ez Sync calls `getOptional`, then `update` if the row exists or `insert` if not, and `delete` for deletes. A local `upsert` decides the same way, inside its transaction. One `commitLocalMutation` can carry many rows (a `*Many` call or a `client.transaction`): `mutate` writes them all, then `persistOutboxEvent` saves every event.
 
 ## Step 4: the adapter
 
 Put it together. `transaction` and `commitLocalMutation` share one helper that opens a storage transaction and builds the context.
 
-```ts
-// sql-adapter/index.ts
+```ts file=src/sql-adapter/index.ts
 import type {
   BaseDBAdapter,
   CollectionConfigMap,
@@ -292,7 +292,7 @@ client.liveQuery({
 });
 ```
 
-The app still creates the `todos` table itself, in the storage worker (see [Your database schema](../guides/database-schema.md)).
+The app still creates the `todos` table itself, in the storage worker (see [Create your tables](../guides/database-schema.md)).
 
 ## Making it production-ready
 
@@ -305,7 +305,7 @@ The example is complete but minimal. For a published adapter, also:
 
 If your ORM is Drizzle with another driver, reuse the piece the Drizzle adapter is made of: `createDrizzleProxyDBAdapter(config, driver)` builds the adapter from a `DrizzleProxyDriver`, `{ dialect, createDatabase(executor, relations) }`.
 
-See `packages/client-drizzle/src/sqlite/index.ts` for how the SQLite adapter wires them, and the [Drizzle adapter reference](../api/client-drizzle-adapter.md#low-level-building-blocks).
+See `packages/client-drizzle/src/sqlite/index.ts` for how the SQLite adapter wires them, and the [Drizzle adapter reference](../api/drizzle-adapter.md#low-level-building-blocks).
 
 ## Checklist
 
@@ -314,4 +314,4 @@ See `packages/client-drizzle/src/sqlite/index.ts` for how the SQLite adapter wir
 - [ ] A throw inside `commitLocalMutation`'s `persistOutboxEvent` leaves **no** row and **no** outbox event.
 - [ ] `getOptional` returns `undefined` for a missing row and rejects when the table is missing.
 - [ ] `update` with only some fields keeps the others.
-- [ ] A full round trip works with a [fake sync adapter](custom-sync-adapter.md#a-fake-adapter-for-tests): local insert is pushed; a pulled change appears in `getMany`.
+- [ ] A full round trip works with a [fake sync adapter](../backends/custom.md#a-fake-adapter-for-tests): local insert is pushed; a pulled change appears in `getMany`.

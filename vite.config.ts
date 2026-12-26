@@ -28,7 +28,8 @@ export default defineConfig({
   staged: {
     "*": "vp check --fix",
   },
-  lint: { options: { typeAware: true, typeCheck: true } },
-  // release-please writes these in its own format on every release PR.
-  fmt: { ignorePatterns: ["**/CHANGELOG.md", ".release-please-manifest.json"] },
+  // The demos in docs import the code of the guides, which only ez-kits can do. Its check runs them.
+  lint: { ignorePatterns: ["docs/demos/**"], options: { typeAware: true, typeCheck: true } },
+  // release-please writes the first two in its own format on every release PR.
+  fmt: { ignorePatterns: ["**/CHANGELOG.md", ".release-please-manifest.json", "docs/**"] },
 });

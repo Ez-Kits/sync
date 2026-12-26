@@ -1,11 +1,15 @@
-# Syncing
+---
+title: Control syncing
+description: Start and stop sync, show its status, and handle sign-out.
+buildsOn: [getting-started/quick-start, backends/custom]
+---
 
 Sync has two directions:
 
 - **Push**: send local writes from the outbox to the backend.
 - **Pull**: bring remote changes into the local database.
 
-Both are done by the **sync adapter** you pass to the client. This page covers what is the same for every backend. For the backend setup itself, see [Firestore](firestore.md), [Realtime Database](realtime-database.md), [Durable Objects](durable-objects.md) or [your own backend](../extending/custom-sync-adapter.md).
+Both are done by the **sync adapter** you pass to the client. This page covers what is the same for every backend. For the backend setup itself, see [Firestore](../backends/firestore.md), [Realtime Database](../backends/realtime-database.md), [Durable Objects](../backends/durable-objects.md) or [your own backend](../backends/custom.md).
 
 ## Start and stop
 
@@ -41,6 +45,7 @@ A collection with its own adapter is synced by that adapter only: the client-lev
 
 A sync adapter can declare the collections it syncs in a `collections` array. The Firebase adapters fill it in from the collection configs you pass them. The client-level adapter then gets the outbox events of those collections only. An adapter without `collections` gets the events of every collection that has no adapter of its own.
 
+> [!TIP]
 > **Local-only collections.** A write to a collection that no adapter syncs (it has no adapter of its own, and the client-level adapter does not list it, or there is none) never enters the outbox. The row is written and the change is published as usual, but nothing is queued for a push. Syncing such a collection later does not push the writes made before: only writes made while an adapter covers the collection are pushed.
 
 ## Sync status
@@ -67,14 +72,14 @@ The listener is called right away with the current status, then on every change.
 
 Errors never contain your document data, so they are safe to log.
 
-A sync `error` status is usually temporary (the network, an expired token): EzSync retries with backoff. An error that does not go away is often a database problem (for example a missing table) or a bad sync adapter configuration.
+A sync `error` status is usually temporary (the network, an expired token): Ez Sync retries with backoff. An error that does not go away is often a database problem (for example a missing table) or a bad sync adapter configuration.
 
 ## First sync and pull state
 
 `status` says whether sync runs, not how far the pull got. `subscribePullState` reports it per collection:
 
 ```ts
-const stop = client.subscribePullState(({ sessions }) => {
+const stop = client.subscribePullState(({ todos }) => {
   // { available: true, hasRemoteData: true, caughtUp: false,
   //   progress: { pulled: 120, total: 3000 }, lastPulledAt: 1767225600000 }
 });
@@ -96,12 +101,12 @@ On a new device the full pull can take a while. Show data as soon as there is so
 
 ```ts
 client.startSync();
-await client.waitForPulled({ collections: ["sessions"], until: "available", timeoutMs: 15_000 });
-const { sessions } = client.getPullState();
-router.go(sessions.hasRemoteData ? "/home" : "/onboarding");
+await client.waitForPulled({ collections: ["todos"], until: "available", timeoutMs: 15_000 });
+const { todos } = client.getPullState();
+router.go(todos.hasRemoteData ? "/home" : "/onboarding");
 ```
 
-1. `until: "available"` resolves after the preview (one small query, see [Firestore](firestore.md#show-rows-on-the-first-sync) or [Realtime Database](realtime-database.md#show-rows-on-the-first-sync)), or at once on a device that synced before.
+1. `until: "available"` resolves after the preview (one small query, see [Firestore](../backends/firestore.md#show-rows-on-the-first-sync) or [Realtime Database](../backends/realtime-database.md#show-rows-on-the-first-sync)), or at once on a device that synced before.
 2. `hasRemoteData` tells a returning user from a new one without downloading everything.
 3. Live queries show the preview rows, then fill in as the full pull commits: large batches commit in chunks of 200 rows, so the page and local writes are never held up for the whole download.
 4. While `!caughtUp`, show a small "Downloading 120 of 3,000…" from `progress`.
@@ -126,7 +131,7 @@ The listener is called once the outbox was read, then after every local write (i
 | Field          | Meaning                                                                                            |
 | -------------- | -------------------------------------------------------------------------------------------------- |
 | `total`        | Outbox events not yet confirmed by the backend, parked ones included. Two writes to a row count 2. |
-| `rejected`     | Of those, the writes parked after a refusal (see [Rejected writes](rejected-writes.md)).           |
+| `rejected`     | Of those, the writes parked after a refusal (see [Handle refused writes](rejected-writes.md)).           |
 | `byCollection` | `total` per collection name; collections with nothing pending are left out.                        |
 
 `rejected` is known to the leading tab once it tried to push: after a reload, parked writes count as plain pending until their first retry is refused again.
@@ -143,7 +148,7 @@ It ignores parked writes, since they may never be accepted; check `rejected` you
 
 ## Online and offline
 
-EzSync listens to the browser's `online` and `offline` events while sync is wanted:
+Ez Sync listens to the browser's `online` and `offline` events while sync is wanted:
 
 - **Going offline** pauses sync (status `offline`). Local reads and writes keep working.
 - **Coming back online** restarts sync. The outbox is pushed, and pulls resume from their checkpoints.
@@ -167,15 +172,15 @@ You rarely need the role, except to explain in your UI why a tab says "synced by
 
 ## Retrying failed pushes
 
-Pushes that fail because of the network or a server error are retried automatically with a growing delay. Writes the backend **refuses** (security rules, validation) are handled differently: they are parked and retried less often, without blocking other writes. See [Rejected writes](rejected-writes.md).
+Pushes that fail because of the network or a server error are retried automatically with a growing delay. Writes the backend **refuses** (security rules, validation) are handled differently: they are parked and retried less often, without blocking other writes. See [Handle refused writes](rejected-writes.md).
 
 ## Pull checkpoints
 
-A **checkpoint** is a bookmark that tells the sync adapter where the last pull stopped, so the next pull only fetches newer changes. EzSync stores it in the local database, in the same transaction as the pulled rows.
+A **checkpoint** is a bookmark that tells the sync adapter where the last pull stopped, so the next pull only fetches newer changes. Ez Sync stores it in the local database, in the same transaction as the pulled rows.
 
 - What a checkpoint contains is up to the sync adapter (for example `{ updatedAt, id }` of the last document).
 - Its type comes from the sync adapter, so `getCheckpoint` and `saveCheckpoint` are typed without annotations.
-- It is saved as a string, with `JSON.stringify` / `JSON.parse` unless the sync adapter that syncs the collection has a `checkpointSerializer` (the Firestore and Realtime Database adapters take one as an option). A Firestore checkpoint holding a `Timestamp` needs one, see [Firestore](firestore.md). To store checkpoints differently, for example one holding a `Date`, pass your own; it replaces the adapter's for every collection:
+- It is saved as a string, with `JSON.stringify` / `JSON.parse` unless the sync adapter that syncs the collection has a `checkpointSerializer` (the Firestore and Realtime Database adapters take one as an option). A Firestore checkpoint holding a `Timestamp` needs one, see [Firestore](../backends/firestore.md). To store checkpoints differently, for example one holding a `Date`, pass your own; it replaces the adapter's for every collection:
 
   ```ts
   createSyncClient({
@@ -203,7 +208,7 @@ If the local database is deleted, its checkpoints go with it, and the next pull 
 
 ## Sign-in and sign-out
 
-EzSync does not manage authentication. A typical flow:
+Ez Sync does not manage authentication. A typical flow:
 
 ```ts
 onSignIn(() => {
@@ -252,10 +257,9 @@ try {
 - **Without a client**, for example to delete a database left behind by an interrupted flow: `await dbStorage.destroy()`. It does not check the outbox.
 - **A database that cannot be opened** (for example a corrupt file) is deleted too: the delete runs without opening the engine. `getPendingWrites()` fails then, so pass `ifPendingWrites: "discard"`.
 
-The storage worker needs to know how to delete its database. Give `startDBStorageWorker` an `{ open, destroy }` object, with the storage package's `destroy...Database` function. See [Choosing a storage engine](storage-engines.md). Without it, `destroy()` rejects with a `DBStorageDestroyUnsupportedError`.
+The storage worker needs to know how to delete its database. Give `startDBStorageWorker` an `{ open, destroy }` object, with the storage package's `destroy...Database` function. See [Choose a storage engine](storage-engines.md). Without it, `destroy()` rejects with a `DBStorageDestroyUnsupportedError`.
 
-```ts
-// db/worker.ts
+```ts file=src/db/worker.ts
 startDBStorageWorker<SqliteWasmEngineOptions>({
   open: async (options) => {
     const engine = await openSqliteWasmEngine(options);
@@ -268,6 +272,6 @@ startDBStorageWorker<SqliteWasmEngineOptions>({
 
 ## Next
 
-- [Sync with Cloud Firestore](firestore.md)
-- [Conflict resolution](conflict-resolution.md)
-- [Rejected writes](rejected-writes.md)
+- [Sync with Cloud Firestore](../backends/firestore.md)
+- [Resolve conflicts](conflict-resolution.md)
+- [Handle refused writes](rejected-writes.md)

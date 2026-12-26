@@ -1,8 +1,11 @@
-# Extending EzSync
+---
+title: What you can replace
+description: Which part to write yourself for which need.
+---
 
-EzSync is a set of layers connected by small contracts. To support something new, implement the contract of **one** layer; the rest keeps working.
+Ez Sync is a set of layers connected by small contracts. To support something new, implement the contract of **one** layer; the rest keeps working.
 
-```
+```text
 sync client ─────► SyncAdapter       ← "sync with my backend"
     │
 DB adapter        (BaseDBAdapter)    ← "use my ORM / plain SQL"
@@ -14,15 +17,15 @@ DB engine         (DBEngine)         ← "use another database engine"
 
 | I want to...                                                       | Build a...                                                        | Effort                                  |
 | ------------------------------------------------------------------ | ----------------------------------------------------------------- | --------------------------------------- |
-| Sync with my REST API, WebSocket server, Supabase, PocketBase, ... | [Sync adapter](custom-sync-adapter.md)                            | Small: two functions, `pull` and `push` |
-| Use another SQL engine (wa-sqlite, `node:sqlite`, a native SQLite) | [DB engine](custom-db-storage.md)                                 | Small: one `exec` function              |
-| Use another ORM (Kysely, MikroORM, ...) or plain SQL               | [DB adapter](custom-db-adapter.md)                                | Medium: CRUD + the outbox store         |
+| Sync with my REST API, WebSocket server, Supabase, PocketBase, ... | [Sync adapter](../backends/custom.md)                            | Small: two functions, `pull` and `push` |
+| Use another SQL engine (`node:sqlite`, a native SQLite) | [DB engine](custom-db-storage.md)                                 | Small: one `exec` function              |
+| Use another ORM (Kysely, MikroORM, ...) or plain SQL               | [DB adapter](custom-db-adapter.md)                                | Medium: create, read, update and delete |
 | Share a database in a way the worker storage cannot                | [DBStorage](custom-db-storage.md#implementing-dbstorage-directly) | Large; usually not needed               |
 
 ## Before you start
 
-- Read [How EzSync works](../guides/how-it-works.md). The guarantees there are what your implementation must keep.
-- The contracts are documented in the [core API reference](../api/client-core.md), and the source of truth is `packages/client-core/src`. Each built-in package is a working example:
+- Read [How it works](../getting-started/concepts.md). The guarantees there are what your implementation must keep.
+- The contracts are documented in the [core API reference](../api/core.md), and the source of truth is `packages/client-core/src`. Each built-in package is a working example:
 
   | Contract     | Look at                                                                                       |
   | ------------ | --------------------------------------------------------------------------------------------- |

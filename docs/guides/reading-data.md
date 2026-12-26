@@ -1,4 +1,8 @@
-# Reading data
+---
+title: Read data
+description: Read records, run ORM queries and keep the page up to date.
+buildsOn: [getting-started/quick-start]
+---
 
 You have four ways to read, from simplest to most powerful.
 
@@ -107,7 +111,7 @@ client.liveQuery({
 });
 ```
 
-To use relations between collections (`with: { ... }`), pass your own `relations` from `defineRelations` to the adapter. See the [Drizzle adapter reference](../api/client-drizzle-adapter.md#relations).
+To use relations between collections (`with: { ... }`), pass your own `relations` from `defineRelations` to the adapter. See the [Drizzle adapter reference](../api/drizzle-adapter.md#relations).
 
 ### With TypeORM
 
@@ -167,4 +171,4 @@ Reading through `db` is fine. Writing through it is not: such writes skip the ou
 ## Next
 
 - [React](react.md): the `useLiveQuery` hook.
-- [Your database schema](database-schema.md): create the tables you query.
+- [Create your tables](database-schema.md): create the tables you query.
