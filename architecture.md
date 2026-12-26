@@ -416,4 +416,4 @@ A transaction-based push and a stored copy of the server's row were rejected. Th
 
 - An app without an open window does not sync. A hidden window is enough, as long as the system does not suspend its page.
 - Every statement crosses from the page to Rust as JSON. Binary values travel as arrays of numbers, so large blobs are slow.
-- The crate is a Cargo workspace of its own and is not covered by `cargo test --workspace` at the root. A CI job tests it with real windows on Linux, macOS and Windows.
+- The crate is a Cargo workspace of its own and is not covered by `cargo test --workspace` at the root. A CI job tests it with real windows on Linux and Windows.
