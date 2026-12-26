@@ -79,7 +79,11 @@ Run `vp install` again after every pull from `main`: it also rebuilds the WASM a
 2. **Write the test first** when you fix a bug: it should fail before your change and pass after.
 3. **Make the change**, keeping to one purpose.
 4. **Update the docs** a user would read: the guide in `docs/guides/`, the package page in `docs/api/`, and `docs/guides/upgrading.md` for anything breaking.
-5. **Commit** with a [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) message. A pre-commit hook runs `vp check --fix` on staged files.
+5. **Commit** with a [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) message. The git hooks that `vp install` sets up (in `.vite-hooks/`) check your work on every commit:
+   - `pre-commit` checks the branch name (and refuses commits on `main`), then runs `vp check --fix` on the staged files.
+   - `commit-msg` checks the message: a known type, an optional scope, a lowercase one-line description with no trailing period, and no body, trailers or tool names. Merge, `fixup!` and `squash!` commits are let through.
+
+   When a hook refuses, it says which rule failed and how to fix it. Both checks live in `scripts/git-conventions.mjs`. To skip the hooks once, for example for a work-in-progress commit you will squash, run `VP_GIT_HOOKS=0 git commit ...`; CI still checks the PR title.
 
    ```bash
    git commit -m "fix(client-core): keep queued writes in order after a reconnect"

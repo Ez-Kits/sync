@@ -83,4 +83,6 @@ Rules:
 - Mark breaking changes with `!` after the type/scope, e.g. `feat(client-core)!: rename sync options`.
 - Add no brand identifiers, such as `claude`, `codex`, ...
 
+The `pre-commit` and `commit-msg` hooks in `.vite-hooks` enforce both conventions through `scripts/git-conventions.mjs`. Fix the branch or message instead of skipping them.
+
 PRs are squash-merged, so the PR title follows the same format and becomes the commit on `main`. release-please reads those commits to bump versions and write changelogs: `feat`, `fix`, `perf` and `revert` bump patch, and `!`/`BREAKING CHANGE` bumps minor while packages are below 1.0. Other types (`refactor`, `docs`, `test`, `build`, `ci`, `style`, `chore`) do not release.

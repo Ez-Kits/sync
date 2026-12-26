@@ -14,7 +14,7 @@ Thanks for helping. This page is the short version: what we expect from every ch
 
 ## The rules every change follows
 
-These come from [`AGENTS.md`](AGENTS.md), which people and coding agents both follow. CI checks most of them.
+These come from [`AGENTS.md`](AGENTS.md), which people and coding agents both follow. Git hooks check the branch name and commit message on every commit, and CI checks most of the rest.
 
 1. **Branch names** follow [Conventional Branch](https://conventional-branch.github.io/): `<type>/<description>` in lowercase with hyphens, such as `feature/pull-readiness` or `fix/queue-ordering`. Types: `feature/` (or `feat/`), `bugfix/` (or `fix/`), `hotfix/`, `release/`, `chore/`, `refactor/`. No hashes or tool names in branch names.
 2. **Commits and PR titles** follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/): one lowercase, imperative line with no trailing period, such as `fix(client-firebase): keep deletes in order`. The scope is the folder name under `packages/` (or a crate name). Add `!` for a breaking change. No tool names or co-author trailers.
