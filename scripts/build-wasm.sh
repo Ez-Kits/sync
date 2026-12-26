@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Build the browser core into packages/client-core/wasm, where @ez-kits/sync-client-core loads
 # it from (in its sources and, once packed, next to dist). Needs the wasm32-unknown-unknown
-# target, wasm-bindgen-cli 0.2.100 and binaryen's wasm-opt on PATH (or WASM_OPT=<path>).
+# target, wasm-bindgen-cli 0.2.100 and binaryen's wasm-opt: WASM_OPT=<path>, else wasm-opt on PATH,
+# else the one the binaryen devDependency puts in node_modules/.bin.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 OUT=packages/client-core/wasm
-WASM_OPT=${WASM_OPT:-wasm-opt}
+WASM_OPT=${WASM_OPT:-$(command -v wasm-opt || echo node_modules/.bin/wasm-opt)}
 
 cargo build -q -p ezsync-wasm --target wasm32-unknown-unknown --release
 rm -rf "$OUT" && mkdir -p "$OUT"

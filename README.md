@@ -68,7 +68,7 @@ EzSync is approaching a stable API but is not there yet; expect breaking changes
 This repository uses [Vite+](https://viteplus.dev) (`vp`) with pnpm workspaces.
 
 ```bash
-vp install         # install dependencies
+vp install         # dependencies, Rust tools, the WASM core and every package
 vp check           # format, lint and type check
 vp test            # run the tests
 vp run build -r    # build every package

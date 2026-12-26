@@ -8,11 +8,13 @@
     "test": "vp test",
     "test:coverage": "vp test --coverage",
     "dev": "vp run --filter './packages/*' --parallel dev",
-    "prepare": "vp config"
+    "prepare": "vp config",
+    "postinstall": "node scripts/setup-dev.mjs"
   },
   "devDependencies": {
     "@typescript/native-preview": "catalog:",
     "@vitest/coverage-istanbul": "catalog:",
+    "binaryen": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vite-plus": "catalog:",

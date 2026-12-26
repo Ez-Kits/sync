@@ -16,30 +16,39 @@ flowchart LR
 
 ## 1. Set up your machine
 
-| Tool                                 | Version               | Why                                        | Install                                                                      |
-| ------------------------------------ | --------------------- | ------------------------------------------ | ---------------------------------------------------------------------------- |
-| Node.js                              | 24.11 or newer        | runs everything TypeScript                 | your Node version manager                                                    |
-| [Vite+](https://viteplus.dev) (`vp`) | latest                | package manager, build, lint, format, test | see the Vite+ guide                                                          |
-| Rust                                 | stable, 1.85 or newer | the sync core and the native crate         | [rustup](https://rustup.rs)                                                  |
-| `wasm32-unknown-unknown` target      |                       | compiles the core to WebAssembly           | `rustup target add wasm32-unknown-unknown`                                   |
-| `wasm-bindgen-cli`                   | exactly 0.2.100       | generates the JS glue for the WASM         | `cargo install wasm-bindgen-cli --version 0.2.100`                           |
-| binaryen (`wasm-opt`)                | 123                   | shrinks the WASM                           | `npm install --global binaryen@123`                                          |
-| `cargo-llvm-cov`                     | latest                | Rust coverage                              | `cargo install cargo-llvm-cov` and `rustup component add llvm-tools-preview` |
+Install two things yourself:
 
-You only need the Rust tools if you build the WASM yourself, and every TypeScript test needs the WASM. So in practice, install them all.
+- **Node.js 24.11 or newer**, with your Node version manager.
+- **[Vite+](https://viteplus.dev) (`vp`)**, which brings pnpm, the build, lint, format and test tools. See the Vite+ guide.
 
-## 2. Clone and build
+Everything else is installed by `vp install` (next step).
+
+## 2. Clone and install
 
 ```bash
 git clone https://github.com/Ez-Kits/sync.git
 cd sync
-vp install                                  # dependencies for every package and example
-./scripts/build-wasm.sh                     # the Rust core into packages/client-core/wasm
-vp run --filter './packages/*' build        # packages import each other through dist
-vp check && vp test                         # everything should pass before you change anything
+vp install                # dependencies, Rust tools, the WASM core and every package
+vp check && vp test       # everything should pass before you change anything
 ```
 
-Run `vp install` again after every pull from `main`. Run `./scripts/build-wasm.sh` again after every change under `crates/` (or after switching to a branch that changed them): the TypeScript packages load the WASM from `packages/client-core/wasm`, and a stale build gives confusing errors such as a glue mismatch.
+`vp install` runs `scripts/setup-dev.mjs` after the dependencies are in. It skips every step that is already done, so later installs stay quick:
+
+| Step                       | What it does                                                                                                                                 |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Rust                       | installs [rustup](https://rustup.rs) and the stable toolchain if `rustup` is missing (macOS and Linux; on Windows install it yourself first) |
+| Rust target and components | `wasm32-unknown-unknown`, `rustfmt`, `clippy`, `llvm-tools-preview`                                                                          |
+| `wasm-bindgen-cli` 0.2.100 | `cargo install`, matching the `wasm-bindgen` crate exactly; takes a few minutes the first time                                               |
+| `cargo-llvm-cov`           | `cargo install`, for the Rust coverage check; takes a few minutes the first time                                                             |
+| `wasm-opt`                 | nothing to install: it comes from the `binaryen` devDependency in `node_modules/.bin`                                                        |
+| WASM core                  | `./scripts/build-wasm.sh`, into `packages/client-core/wasm`, which every TypeScript test loads                                               |
+| Packages                   | `vp run --filter './packages/*' build`, because packages import each other through `dist`                                                    |
+
+The rustup installer adds `~/.cargo/bin` to your shell profile; open a new terminal afterwards so `cargo` is on your `PATH`.
+
+The setup does not run in CI (when `CI` is set), which installs its own tools. To skip it locally, for example offline or when you only touch docs, run `EZSYNC_SKIP_SETUP=1 vp install`.
+
+Run `vp install` again after every pull from `main`: it also rebuilds the WASM and the packages. After you change something under `crates/` (or switch to a branch that changed them), run `./scripts/build-wasm.sh` or `vp install` again: the TypeScript packages load the WASM from `packages/client-core/wasm`, and a stale build gives confusing errors such as a glue mismatch.
 
 ## 3. Find your way around
 
@@ -142,12 +151,13 @@ A change too big for one PR (like the Rust rewrite) lives on a long-lived branch
 
 ## When something breaks
 
-| Symptom                                                              | Fix                                                                       |
-| -------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| A test cannot load `ezsync_wasm_bg.wasm`, or the glue does not match | run `./scripts/build-wasm.sh`                                             |
-| Type errors that point into another package's `dist`                 | `vp run --filter './packages/*' build`                                    |
-| `wasm-opt: command not found`                                        | install binaryen, or set `WASM_OPT=<path to wasm-opt>`                    |
-| `wasm-bindgen` schema version mismatch                               | install exactly `wasm-bindgen-cli 0.2.100`                                |
-| Coverage below 100% after a Rust change                              | `cargo llvm-cov clean --workspace`, then rerun; then add the missing test |
-| The wa-sqlite IndexedDB leader test fails locally                    | it needs Web Locks, which Node 22 lacks; use Node 24                      |
-| Tooling behaves oddly                                                | `vp env doctor`, and include the output when you ask for help             |
+| Symptom                                                              | Fix                                                                                                                                      |
+| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| A test cannot load `ezsync_wasm_bg.wasm`, or the glue does not match | run `./scripts/build-wasm.sh` (or `vp install`)                                                                                          |
+| Type errors that point into another package's `dist`                 | `vp run --filter './packages/*' build` (or `vp install`)                                                                                 |
+| `wasm-opt: command not found`                                        | run `vp install`, which installs binaryen, or set `WASM_OPT=<path to wasm-opt>`                                                          |
+| `wasm-bindgen` schema version mismatch                               | run `vp install`, which installs `wasm-bindgen-cli 0.2.100`                                                                              |
+| Coverage below 100% after a Rust change                              | `cargo llvm-cov clean --workspace`, then rerun; then add the missing test                                                                |
+| The wa-sqlite IndexedDB leader test fails locally                    | it needs Web Locks, which Node 22 lacks; use Node 24                                                                                     |
+| `vp install` stops at `[ezsync setup]`                               | read the step it names, fix it (often the network or a missing compiler), and run `vp install` again; or skip with `EZSYNC_SKIP_SETUP=1` |
+| Tooling behaves oddly                                                | `vp env doctor`, and include the output when you ask for help                                                                            |
