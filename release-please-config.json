@@ -25,6 +25,21 @@
     "packages/client-storage-wa-sqlite": {},
     "packages/client-conflict-resolution": {},
     "packages/client-firebase": {},
-    "packages/sync-durable-object": {}
+    "packages/sync-durable-object": {},
+    "crates": {
+      "release-type": "simple",
+      "component": "ezsync",
+      "package-name": "ezsync",
+      "initial-version": "0.5.0",
+      "extra-files": [
+        { "type": "generic", "path": "/Cargo.toml" },
+        { "type": "generic", "path": "/crates/ezsync/Cargo.toml" },
+        {
+          "type": "toml",
+          "path": "/Cargo.lock",
+          "jsonpath": "$.package[?(@.name.value == 'ezsync' || @.name.value == 'ezsync-core' || @.name.value == 'ezsync-protocol' || @.name.value == 'ezsync-macros' || @.name.value == 'ezsync-wasm' || @.name.value == 'ezsync-conformance')].version"
+        }
+      ]
+    }
   }
 }
