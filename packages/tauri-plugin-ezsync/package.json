@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json.schemastore.org/package",
+  "name": "@ez-kits/tauri-plugin-ezsync",
+  "version": "0.0.0",
+  "description": "Native SQLite storage for EzSync in Tauri apps, shared by their windows",
+  "homepage": "https://github.com/Ez-Kits/sync/tree/main/packages/tauri-plugin-ezsync#readme",
+  "bugs": {
+    "url": "https://github.com/Ez-Kits/sync/issues"
+  },
+  "license": "MIT",
+  "author": "Ez Kits",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Ez-Kits/sync.git",
+    "directory": "packages/tauri-plugin-ezsync"
+  },
+  "files": [
+    "dist-js"
+  ],
+  "type": "module",
+  "exports": {
+    ".": "./dist-js/index.mjs",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "vp pack",
+    "dev": "vp pack --watch",
+    "test": "vp test",
+    "test:types": "vp test run --typecheck.only",
+    "test:coverage": "vp test run --coverage",
+    "test:e2e": "node tests-e2e/run.ts",
+    "check": "vp check",
+    "prepublishOnly": "vp run build"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.0.0"
+  },
+  "devDependencies": {
+    "@ez-kits/sync-client-core": "workspace:*",
+    "@ez-kits/sync-client-drizzle-adapter": "workspace:*",
+    "@ez-kits/sync-client-storage-better-sqlite3": "workspace:*",
+    "@types/better-sqlite3": "catalog:",
+    "@types/node": "catalog:",
+    "@typescript/native-preview": "catalog:",
+    "better-sqlite3": "catalog:",
+    "drizzle-orm": "catalog:",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
+  },
+  "peerDependencies": {
+    "@ez-kits/sync-client-core": "workspace:^"
+  }
+}

@@ -28,6 +28,16 @@
     "packages/client-conflict-resolution": {},
     "packages/client-firebase": {},
     "packages/sync-durable-object": {},
+    "packages/tauri-plugin-ezsync": {
+      "extra-files": [
+        { "type": "generic", "path": "Cargo.toml" },
+        {
+          "type": "toml",
+          "path": "Cargo.lock",
+          "jsonpath": "$.package[?(@.name.value == 'tauri-plugin-ezsync')].version"
+        }
+      ]
+    },
     "crates": {
       "release-type": "simple",
       "component": "ezsync",

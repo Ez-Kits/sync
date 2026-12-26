@@ -77,6 +77,48 @@ jobs:
       - run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} node tests-e2e/run.ts
         working-directory: packages/client-storage-electron
 
+  # The Tauri plugin, and windows of a real Tauri app sharing one native database.
+  tauri:
+    needs: wasm
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev xvfb
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/tauri-plugin-ezsync
+      - uses: actions/download-artifact@v4
+        with:
+          name: wasm-core
+          path: packages/client-core/wasm
+      - uses: voidzero-dev/setup-vp@v1.22.0
+        with:
+          node-version: "24"
+          cache: true
+      - run: vp run --filter './packages/*' build
+      # Before clippy and the tests: the test app embeds the page this builds.
+      - run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} node tests-e2e/run.ts
+        working-directory: packages/tauri-plugin-ezsync
+      - run: |
+          cargo fmt --all --check
+          cargo clippy --workspace --all-targets -- -D warnings
+          cargo test --workspace
+          cargo publish --dry-run
+        working-directory: packages/tauri-plugin-ezsync
+
   rust:
     needs: wasm
     runs-on: ubuntu-latest

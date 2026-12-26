@@ -243,7 +243,7 @@ In Node.js, tests, or a single-page context where you do not need multi-tab shar
 
 ## Outside the browser
 
-In Node.js and Electron's main process, `@ez-kits/sync-client-storage-better-sqlite3` keeps the database in a native SQLite file. See [Keep the data in a file](node-and-tests.md#keep-the-data-in-a-file). To share it between the windows of an Electron app, see [Electron](electron.md).
+In Node.js and Electron's main process, `@ez-kits/sync-client-storage-better-sqlite3` keeps the database in a native SQLite file. See [Keep the data in a file](node-and-tests.md#keep-the-data-in-a-file). To share it between the windows of an Electron app, see [Electron](electron.md). For a Tauri app, see [Tauri](tauri.md).
 
 ## Another engine?
 
