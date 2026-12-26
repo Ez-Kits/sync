@@ -35,6 +35,25 @@ const dbStorage = createLocalDBStorage({
 });
 ```
 
+## Keep the data in a file
+
+In a script, a server or Electron's main process, use `@ez-kits/sync-client-storage-better-sqlite3`. It keeps the database in a normal SQLite file and calls `createLocalDBStorage` for you:
+
+```ts
+import { createSyncClient } from "@ez-kits/sync-client-core";
+import { createDrizzleSqliteDBAdapter } from "@ez-kits/sync-client-drizzle-adapter/sqlite";
+import { createBetterSqlite3DBStorage } from "@ez-kits/sync-client-storage-better-sqlite3";
+import { migrate } from "./db/migrations";
+import { todosCollection } from "./db/collections";
+
+const dbStorage = createBetterSqlite3DBStorage({ filename: "./app.db", migrate });
+const collections = [todosCollection];
+const dbAdapter = createDrizzleSqliteDBAdapter({ dbStorage, collections });
+export const client = createSyncClient({ collections, dbAdapter });
+```
+
+Open the file from one process at a time. Every option is in the [API reference](../api/client-storage-better-sqlite3.md).
+
 ## A unit test
 
 A test for code that uses the sync client, with an in-memory database and no backend:

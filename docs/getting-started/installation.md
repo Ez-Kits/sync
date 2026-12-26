@@ -27,6 +27,8 @@ Not sure? Use the **recommended starter stack**. It is what the quick start uses
 - **Firestore** (if you want a hosted backend),
 - **React** bindings (if your app uses React).
 
+In Node.js or Electron's main process, the storage engine is `@ez-kits/sync-client-storage-better-sqlite3` + `better-sqlite3`. See [Node.js and tests](../guides/node-and-tests.md#keep-the-data-in-a-file).
+
 The SQL dialect must match: sql.js, SQLite WASM and wa-sqlite speak **SQLite**; PGlite speaks **Postgres**. Both ORM adapters support both dialects. See [Choosing a storage engine](../guides/storage-engines.md) for the trade-offs.
 
 ## Step 2: install
@@ -58,6 +60,7 @@ npm install -D @types/sql.js
 | `sql.js`                  | `^1.14.1`                                                                 |
 | `@sqlite.org/sqlite-wasm` | `3.54.1-build1`                                                           |
 | `@journeyapps/wa-sqlite`  | `^2.0.10`                                                                 |
+| `better-sqlite3`          | `^13.2.0`                                                                 |
 | `@electric-sql/pglite`    | `^0.3.16`                                                                 |
 | `firebase`                | `^12.12.1`                                                                |
 | `drizzle-kit`             | `1.0.0-rc.5` (with `@ez-kits/sync-durable-object`, same as `drizzle-orm`) |

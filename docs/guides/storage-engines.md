@@ -241,6 +241,10 @@ Use it with `createDrizzlePgDBAdapter` or `createTypeOrmPgDBAdapter`, and define
 
 In Node.js, tests, or a single-page context where you do not need multi-tab sharing, run the engine directly with `createLocalDBStorage`. See [Node.js and tests](node-and-tests.md).
 
+## Outside the browser
+
+In Node.js and Electron's main process, `@ez-kits/sync-client-storage-better-sqlite3` keeps the database in a native SQLite file. See [Keep the data in a file](node-and-tests.md#keep-the-data-in-a-file).
+
 ## Another engine?
 
 You can plug in any database that can run SQL. See [Custom DB storage](../extending/custom-db-storage.md).
