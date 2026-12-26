@@ -6,37 +6,41 @@ This is for desktop apps on Windows, macOS and Linux. Tauri's mobile targets are
 
 ## Install the plugin
 
+With the Tauri CLI 2.12 or newer, run this in your app's folder:
+
 ```bash
-npm install @ez-kits/sync-client-core \
-  @ez-kits/sync-client-drizzle-adapter drizzle-orm@1.0.0-rc.5 \
-  @ez-kits/tauri-plugin-ezsync
-cargo add tauri-plugin-ezsync --manifest-path src-tauri/Cargo.toml
+npm run tauri add ezsync
+npm install @ez-kits/tauri-plugin-ezsync @ez-kits/sync-client-core \
+  @ez-kits/sync-client-drizzle-adapter drizzle-orm@1.0.0-rc.5
 ```
 
-## Register the plugin
+`tauri add` installs the Rust crate, registers the plugin and adds its permission to your capability. It installs JavaScript packages only for Tauri's official plugins, so you install `@ez-kits/tauri-plugin-ezsync` yourself.
+
+## Check the setup
+
+These are the two changes that `tauri add` makes. Make them yourself if you use an older CLI, after `cargo add tauri-plugin-ezsync --manifest-path src-tauri/Cargo.toml`.
+
+The plugin is registered in `src-tauri/src/lib.rs` or `main.rs`:
 
 ```rust
-// src-tauri/src/main.rs
-fn main() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_ezsync::init())
-        .run(tauri::generate_context!())
-        .expect("error while running the app");
-}
+tauri::Builder::default()
+    .plugin(tauri_plugin_ezsync::init())
+    .run(tauri::generate_context!())
+    .expect("error while running the app");
 ```
 
-Then allow your windows to use it:
+Your windows are allowed to use it:
 
 ```json
 // src-tauri/capabilities/default.json
 {
   "identifier": "default",
-  "windows": ["*"],
+  "windows": ["main"],
   "permissions": ["core:default", "ezsync:default"]
 }
 ```
 
-A window without this permission cannot reach the database.
+A window without this permission cannot reach the database. If your app has more than one window, list them all under `windows`, or use `["*"]`.
 
 ## Create the storage in the window
 

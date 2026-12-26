@@ -12,22 +12,30 @@ Native SQLite storage for [EzSync](https://github.com/Ez-Kits/sync) in [Tauri](h
 
 ## Install
 
+With the Tauri CLI 2.12 or newer:
+
+```sh
+npm run tauri add ezsync
+npm install @ez-kits/tauri-plugin-ezsync
+```
+
+`tauri add` installs the Rust crate, registers the plugin and adds the `ezsync:default` permission to your capability. It installs JavaScript packages only for the official plugins, so the second command is needed.
+
+<details>
+<summary>Or set it up by hand</summary>
+
 ```sh
 cargo add tauri-plugin-ezsync --manifest-path src-tauri/Cargo.toml
 npm install @ez-kits/tauri-plugin-ezsync
 ```
 
-## Usage
-
 Register the plugin:
 
 ```rust,ignore
-fn main() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_ezsync::init())
-        .run(tauri::generate_context!())
-        .expect("error while running the app");
-}
+tauri::Builder::default()
+    .plugin(tauri_plugin_ezsync::init())
+    .run(tauri::generate_context!())
+    .expect("error while running the app");
 ```
 
 Allow your windows to use it, in `src-tauri/capabilities/default.json`:
@@ -35,12 +43,18 @@ Allow your windows to use it, in `src-tauri/capabilities/default.json`:
 ```json
 {
   "identifier": "default",
-  "windows": ["*"],
+  "windows": ["main"],
   "permissions": ["core:default", "ezsync:default"]
 }
 ```
 
-Then create the storage in the page with the JavaScript guest bindings:
+</details>
+
+If your app has more than one window, list them all under `windows` in the capability, or use `["*"]`.
+
+## Usage
+
+Create the storage in the page with the JavaScript guest bindings:
 
 ```ts
 import { createTauriDBStorage } from "@ez-kits/tauri-plugin-ezsync";
