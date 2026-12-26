@@ -10,9 +10,9 @@
     "check": "vp check"
   },
   "dependencies": {
-    "@ez-kits/plugin-ezsync": "workspace:*",
     "@ez-kits/sync-client-core": "workspace:*",
     "@ez-kits/sync-client-drizzle-adapter": "workspace:*",
+    "@ez-kits/tauri-plugin-ezsync": "workspace:*",
     "@tauri-apps/api": "catalog:",
     "drizzle-orm": "catalog:"
   },

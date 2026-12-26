@@ -51,7 +51,7 @@ One page per package, listing every export with its options.
 | [`@ez-kits/sync-client-storage-pglite`](api/client-storage-pglite.md)                 | Postgres (PGlite) in a worker, saved to IndexedDB      |
 | [`@ez-kits/sync-client-storage-better-sqlite3`](api/client-storage-better-sqlite3.md) | Native SQLite file for Node.js and Electron            |
 | [`@ez-kits/sync-client-storage-electron`](api/client-storage-electron.md)             | One native database for the windows of an Electron app |
-| [`@ez-kits/plugin-ezsync`](api/tauri-plugin-ezsync.md)                                | Native SQLite file for Tauri apps                      |
+| [`@ez-kits/tauri-plugin-ezsync`](api/tauri-plugin-ezsync.md)                          | Native SQLite file for Tauri apps                      |
 | [`@ez-kits/sync-client-firebase`](api/client-firebase.md)                             | Sync adapters for Firestore and Realtime Database      |
 | [`@ez-kits/sync-client-conflict-resolution`](api/client-conflict-resolution.md)       | Ready-made conflict policies                           |
 | [`@ez-kits/sync-durable-object`](api/sync-durable-object.md)                          | Cloudflare Durable Object sync server and its adapter  |

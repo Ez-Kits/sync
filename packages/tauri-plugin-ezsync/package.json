@@ -1,6 +1,6 @@
 {
   "$schema": "https://json.schemastore.org/package",
-  "name": "@ez-kits/plugin-ezsync",
+  "name": "@ez-kits/tauri-plugin-ezsync",
   "version": "0.0.0",
   "description": "Native SQLite storage for EzSync in Tauri apps, shared by their windows",
   "homepage": "https://github.com/Ez-Kits/sync/tree/main/packages/tauri-plugin-ezsync#readme",

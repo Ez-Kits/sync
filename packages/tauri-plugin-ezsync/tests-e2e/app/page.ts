@@ -1,7 +1,7 @@
 import { createSyncClient, type SyncAdapterFor } from "@ez-kits/sync-client-core";
 import { defineDrizzleCollection } from "@ez-kits/sync-client-drizzle-adapter";
 import { createDrizzleSqliteDBAdapter } from "@ez-kits/sync-client-drizzle-adapter/sqlite";
-import { createTauriDBStorage } from "@ez-kits/plugin-ezsync";
+import { createTauriDBStorage } from "@ez-kits/tauri-plugin-ezsync";
 import { invoke } from "@tauri-apps/api/core";
 import { sqliteTable, text } from "drizzle-orm/sqlite-core";
 import type { TestPage } from "../types.ts";

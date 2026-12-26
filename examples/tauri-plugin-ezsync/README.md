@@ -2,7 +2,7 @@
 
 A desktop todo list whose windows share one native SQLite file.
 
-Plugin: [`tauri-plugin-ezsync`](../../packages/tauri-plugin-ezsync), with its npm package `@ez-kits/plugin-ezsync`
+Plugin: [`tauri-plugin-ezsync`](../../packages/tauri-plugin-ezsync), with its npm package `@ez-kits/tauri-plugin-ezsync`
 
 ## What it shows
 

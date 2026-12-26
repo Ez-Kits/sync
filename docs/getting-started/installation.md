@@ -27,7 +27,7 @@ Not sure? Use the **recommended starter stack**. It is what the quick start uses
 - **Firestore** (if you want a hosted backend),
 - **React** bindings (if your app uses React).
 
-In Node.js, the storage engine is `@ez-kits/sync-client-storage-better-sqlite3` + `better-sqlite3`. See [Node.js and tests](../guides/node-and-tests.md#keep-the-data-in-a-file). An Electron app adds `@ez-kits/sync-client-storage-electron`, which shares that database between its windows. See [Electron](../guides/electron.md). In a Tauri app, use `@ez-kits/plugin-ezsync` with the `tauri-plugin-ezsync` crate. See [Tauri](../guides/tauri.md).
+In Node.js, the storage engine is `@ez-kits/sync-client-storage-better-sqlite3` + `better-sqlite3`. See [Node.js and tests](../guides/node-and-tests.md#keep-the-data-in-a-file). An Electron app adds `@ez-kits/sync-client-storage-electron`, which shares that database between its windows. See [Electron](../guides/electron.md). In a Tauri app, use `@ez-kits/tauri-plugin-ezsync` with the `tauri-plugin-ezsync` crate. See [Tauri](../guides/tauri.md).
 
 The SQL dialect must match: sql.js, SQLite WASM and wa-sqlite speak **SQLite**; PGlite speaks **Postgres**. Both ORM adapters support both dialects. See [Choosing a storage engine](../guides/storage-engines.md) for the trade-offs.
 

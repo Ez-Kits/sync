@@ -14,7 +14,7 @@ Native SQLite storage for [EzSync](https://github.com/Ez-Kits/sync) in [Tauri](h
 
 ```sh
 cargo add tauri-plugin-ezsync --manifest-path src-tauri/Cargo.toml
-npm install @ez-kits/plugin-ezsync
+npm install @ez-kits/tauri-plugin-ezsync
 ```
 
 ## Usage
@@ -43,7 +43,7 @@ Allow your windows to use it, in `src-tauri/capabilities/default.json`:
 Then create the storage in the page with the JavaScript guest bindings:
 
 ```ts
-import { createTauriDBStorage } from "@ez-kits/plugin-ezsync";
+import { createTauriDBStorage } from "@ez-kits/tauri-plugin-ezsync";
 
 const dbStorage = createTauriDBStorage({ filename: "my-app.db", migrate });
 ```

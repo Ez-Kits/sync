@@ -1,4 +1,4 @@
-import { createTauriDBStorage } from "@ez-kits/plugin-ezsync";
+import { createTauriDBStorage } from "@ez-kits/tauri-plugin-ezsync";
 import { migrate } from "./migrations.ts";
 
 /** Every window creates this storage; the leading one opens the file. */

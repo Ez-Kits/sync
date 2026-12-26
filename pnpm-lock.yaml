@@ -584,7 +584,7 @@ importers:
 
   examples/tauri-plugin-ezsync:
     dependencies:
-      '@ez-kits/plugin-ezsync':
+      '@ez-kits/tauri-plugin-ezsync':
         specifier: workspace:*
         version: link:../../packages/tauri-plugin-ezsync
       '@ez-kits/sync-client-core':

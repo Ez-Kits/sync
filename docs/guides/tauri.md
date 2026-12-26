@@ -9,7 +9,7 @@ This is for desktop apps on Windows, macOS and Linux. Tauri's mobile targets are
 ```bash
 npm install @ez-kits/sync-client-core \
   @ez-kits/sync-client-drizzle-adapter drizzle-orm@1.0.0-rc.5 \
-  @ez-kits/plugin-ezsync
+  @ez-kits/tauri-plugin-ezsync
 cargo add tauri-plugin-ezsync --manifest-path src-tauri/Cargo.toml
 ```
 
@@ -44,7 +44,7 @@ A window without this permission cannot reach the database.
 // db/client.ts
 import { createSyncClient } from "@ez-kits/sync-client-core";
 import { createDrizzleSqliteDBAdapter } from "@ez-kits/sync-client-drizzle-adapter/sqlite";
-import { createTauriDBStorage } from "@ez-kits/plugin-ezsync";
+import { createTauriDBStorage } from "@ez-kits/tauri-plugin-ezsync";
 import { todosCollection } from "./collections";
 import { migrate } from "./migrations";
 
