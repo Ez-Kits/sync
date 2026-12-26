@@ -57,7 +57,7 @@ A typical app installs the core, one DB adapter, one storage engine and one sync
 
 - [Documentation](docs/README.md): installation, a step-by-step quick start, guides, the API reference of every package, and how to write your own DB storage, DB adapter or sync adapter.
 - [Architecture decisions](https://github.com/Ez-Kits/sync/blob/main/architecture.md): why EzSync works the way it does, and its guarantees and trade-offs.
-- [Examples](https://github.com/Ez-Kits/sync/tree/main/examples): todo apps with React, Drizzle or TypeORM, and Firestore.
+- [Examples](https://github.com/Ez-Kits/sync/tree/main/examples): one small app per package, plus complete todo apps with React and Firestore.
 
 ## Status
 

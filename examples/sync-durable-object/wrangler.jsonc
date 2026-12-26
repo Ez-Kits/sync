@@ -1,0 +1,14 @@
+// The sync backend: a Worker that checks the token and routes to the user's Durable Object.
+// `wrangler deploy` also uploads the built page (dist/) as static assets.
+{
+  "name": "ezsync-example",
+  "main": "./worker/index.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": { "directory": "./dist", "not_found_handling": "single-page-application" },
+  "durable_objects": {
+    "bindings": [{ "name": "SYNC", "class_name": "TodoSync" }],
+  },
+  // SQLite-backed: SyncDurableObject keeps the rows in the object's own SQLite database.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TodoSync"] }],
+}

@@ -63,7 +63,7 @@ Every layer is a small contract you can implement yourself.
 ## More
 
 - [Architecture decisions](../architecture.md): why EzSync works the way it does, with its guarantees and trade-offs.
-- [Examples](../examples): complete todo apps with React, Drizzle or TypeORM, and Firestore.
+- [Examples](../examples): one small app per package, plus complete todo apps with React and Firestore.
 
 > **Status.** EzSync is approaching a stable API but is not there yet. Expect breaking changes between releases.
 

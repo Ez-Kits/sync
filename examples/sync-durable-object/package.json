@@ -1,0 +1,29 @@
+{
+  "name": "example-sync-durable-object",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vp dev",
+    "dev:worker": "wrangler dev",
+    "build": "tsc && tsc -p worker && vp build",
+    "preview": "vp preview",
+    "deploy": "vp build && wrangler deploy",
+    "check": "vp check"
+  },
+  "dependencies": {
+    "@ez-kits/sync-client-core": "workspace:*",
+    "@ez-kits/sync-client-drizzle-adapter": "workspace:*",
+    "@ez-kits/sync-client-storage-sqljs": "workspace:*",
+    "@ez-kits/sync-durable-object": "workspace:*",
+    "drizzle-orm": "catalog:",
+    "sql.js": "catalog:"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vite-plus": "catalog:",
+    "wrangler": "catalog:"
+  }
+}
