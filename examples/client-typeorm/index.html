@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>EzSync: TypeORM</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Todos with TypeORM</h1>
+      <p class="hint">Saved in SQLite (sql.js) in your browser. Reload, or open a second tab.</p>
+      <form id="new-todo">
+        <input name="title" aria-label="New todo" placeholder="What needs doing?" required />
+        <button>Add</button>
+      </form>
+      <nav id="filters">
+        <button data-filter="all" aria-pressed="true">All</button>
+        <button data-filter="active">Active</button>
+        <button data-filter="done">Done</button>
+      </nav>
+      <ul id="todos"></ul>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

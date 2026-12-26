@@ -1,0 +1,29 @@
+{
+  "name": "example-client-react",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vp dev",
+    "build": "tsc && vp build",
+    "preview": "vp preview",
+    "check": "vp check"
+  },
+  "dependencies": {
+    "@ez-kits/sync-client-core": "workspace:*",
+    "@ez-kits/sync-client-drizzle-adapter": "workspace:*",
+    "@ez-kits/sync-client-react": "workspace:*",
+    "@ez-kits/sync-client-storage-sqljs": "workspace:*",
+    "drizzle-orm": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "sql.js": "catalog:"
+  },
+  "devDependencies": {
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

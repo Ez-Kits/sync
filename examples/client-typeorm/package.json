@@ -1,0 +1,25 @@
+{
+  "name": "example-client-typeorm",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vp dev",
+    "build": "tsc && vp build",
+    "preview": "vp preview",
+    "check": "vp check"
+  },
+  "dependencies": {
+    "@ez-kits/sync-client-core": "workspace:*",
+    "@ez-kits/sync-client-storage-sqljs": "workspace:*",
+    "@ez-kits/sync-client-typeorm-adapter": "workspace:*",
+    "reflect-metadata": "^0.2.2",
+    "sql.js": "catalog:",
+    "typeorm": "catalog:"
+  },
+  "devDependencies": {
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

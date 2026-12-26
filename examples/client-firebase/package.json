@@ -1,0 +1,28 @@
+{
+  "name": "example-client-firebase",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "firebase emulators:exec --project demo-ezsync-example --only database 'vp dev'",
+    "build": "tsc && vp build",
+    "preview": "vp preview",
+    "check": "vp check",
+    "emulators": "firebase emulators:start --project demo-ezsync-example --only database"
+  },
+  "dependencies": {
+    "@ez-kits/sync-client-core": "workspace:*",
+    "@ez-kits/sync-client-drizzle-adapter": "workspace:*",
+    "@ez-kits/sync-client-firebase": "workspace:*",
+    "@ez-kits/sync-client-storage-sqljs": "workspace:*",
+    "drizzle-orm": "catalog:",
+    "firebase": "catalog:",
+    "sql.js": "catalog:"
+  },
+  "devDependencies": {
+    "firebase-tools": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}
