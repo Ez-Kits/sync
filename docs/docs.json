@@ -1,0 +1,107 @@
+{
+  "name": "Sync",
+  "description": "A SQL database in the browser that works offline and syncs with your backend.",
+  "home": {
+    "headline": "A SQL database in the browser that syncs",
+    "highlights": [
+      {
+        "title": "Live queries in React",
+        "text": "A hook that runs your query again when the data changes, in every tab.",
+        "page": "guides/react"
+      },
+      {
+        "title": "All or nothing",
+        "text": "Change several tables in one transaction, and sync them together.",
+        "page": "guides/collections-and-writes"
+      },
+      {
+        "title": "Rows before the rest",
+        "text": "Show the first rows of a large download while the others are on their way.",
+        "page": "guides/syncing"
+      },
+      {
+        "title": "Your tables, your migrations",
+        "text": "Create tables with plain SQL, and change them in later versions.",
+        "page": "guides/database-schema"
+      },
+      {
+        "title": "Tests without a browser",
+        "text": "Run the same client in Node.js, with a database in memory.",
+        "page": "guides/node-and-tests"
+      },
+      {
+        "title": "Replace any part",
+        "text": "Write your own backend, ORM or database engine, with a guide for each.",
+        "page": "extending/overview"
+      }
+    ]
+  },
+  "status": "0.5, API may still change",
+  "package": "@ez-kits/sync-client-{framework}",
+  "repository": "https://github.com/Ez-Kits/sync",
+  "frameworks": [
+    "react"
+  ],
+  "sidebar": [
+    {
+      "title": "Get started",
+      "pages": [
+        "getting-started/introduction",
+        "getting-started/installation",
+        "getting-started/quick-start",
+        "getting-started/concepts",
+        "getting-started/ai-agents"
+      ]
+    },
+    {
+      "title": "Guides",
+      "pages": [
+        "guides/collections-and-writes",
+        "guides/reading-data",
+        "guides/react",
+        "guides/database-schema",
+        "guides/storage-engines",
+        "guides/syncing",
+        "guides/conflict-resolution",
+        "guides/rejected-writes",
+        "guides/node-and-tests",
+        "guides/troubleshooting",
+        "guides/upgrading"
+      ]
+    },
+    {
+      "title": "Backends",
+      "pages": [
+        "backends/firestore",
+        "backends/realtime-database",
+        "backends/durable-objects",
+        "backends/custom"
+      ]
+    },
+    {
+      "title": "Extend",
+      "pages": [
+        "extending/overview",
+        "extending/custom-db-storage",
+        "extending/custom-db-adapter"
+      ]
+    },
+    {
+      "title": "API",
+      "pages": [
+        "api/core",
+        "api/react",
+        "api/drizzle-adapter",
+        "api/typeorm-adapter",
+        "api/storage-sqljs",
+        "api/storage-sqlite-wasm",
+        "api/storage-wa-sqlite",
+        "api/storage-pglite",
+        "api/firebase",
+        "api/durable-object",
+        "api/conflict-resolution"
+      ]
+    }
+  ],
+  "redirects": {}
+}

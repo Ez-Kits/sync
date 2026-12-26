@@ -1,4 +1,8 @@
-# Node.js and tests
+---
+title: Use it in Node.js and tests
+description: Run without a worker, in scripts and unit tests.
+buildsOn: [getting-started/quick-start]
+---
 
 In the browser, the database runs in a worker shared by all tabs. In Node.js scripts, unit tests, Electron main processes or any single-context app, you can skip the worker and run the engine **in the current context** with `createLocalDBStorage`. Everything else (DB adapter, sync client, sync adapter) stays the same.
 
@@ -39,15 +43,14 @@ const dbStorage = createLocalDBStorage({
 
 A test for code that uses the sync client, with an in-memory database and no backend:
 
-```ts
-// todos.test.ts
+```ts file=src/todos.test.ts
 import { afterEach, expect, test } from "vitest";
 import { createLocalDBStorage, createSyncClient } from "@ez-kits/sync-client-core";
 import { defineDrizzleCollection } from "@ez-kits/sync-client-drizzle-adapter";
 import { createDrizzleSqliteDBAdapter } from "@ez-kits/sync-client-drizzle-adapter/sqlite";
 import { openSqlJsEngine } from "@ez-kits/sync-client-storage-sqljs/worker";
-import { todos } from "../src/db/schema";
-import { migrate } from "../src/db/migrations";
+import { todos } from "./db/schema";
+import { migrate } from "./db/migrations";
 
 const todosCollection = defineDrizzleCollection({ name: "todos", table: todos });
 
@@ -79,7 +82,7 @@ Tips:
 
 - **Use a unique `key` per client** in tests. Clients in one process with the same key share change notifications through `BroadcastChannel`.
 - **Always `dispose()`** the client at the end of a test, so the engine closes.
-- To test sync, pass a fake `syncAdapter`. A minimal one is in [Custom sync adapter](../extending/custom-sync-adapter.md#a-fake-adapter-for-tests).
+- To test sync, pass a fake `syncAdapter`. A minimal one is in [Custom sync adapter](../backends/custom.md#a-fake-adapter-for-tests).
 - sql.js loads its `.wasm` file from `node_modules` by itself in Node. In a jsdom or browser-like test environment, pass `wasmUrl` (a file path) or a preloaded module through `sqlJs`.
 
 ## Running in a worker without multi-tab coordination

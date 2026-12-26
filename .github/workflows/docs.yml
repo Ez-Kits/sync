@@ -1,0 +1,18 @@
+name: Docs
+
+# Publishes docs/ to ez-kits.org. Run it on main, once a release is on npm (see contributing/release-flow.md).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    permissions:
+      contents: write
+    uses: Ez-Kits/ez-kits/.github/workflows/publish-library-docs.yml@main
+    with:
+      branch: docs/0
+    secrets:
+      deploy-hook: ${{ secrets.EZ_KITS_DEPLOY_HOOK }}

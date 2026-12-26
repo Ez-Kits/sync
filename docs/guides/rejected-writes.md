@@ -1,8 +1,12 @@
-# Rejected writes
+---
+title: Handle refused writes
+description: What happens to a write that the backend refuses.
+buildsOn: [getting-started/quick-start, backends/custom]
+---
 
 Sometimes the backend **refuses** a write for good: security rules deny it, validation fails, or the user is signed out. Sending the same write again would fail again.
 
-EzSync never drops such a write by itself. It **parks** it:
+Ez Sync never drops such a write by itself. It **parks** it:
 
 - The write stays in the outbox. The local row keeps its value.
 - Later writes **of the same record** wait behind it, so the record's order is kept.
@@ -69,7 +73,7 @@ onPushRejected: async (rejection) => {
 
 ## For sync adapter authors
 
-To mark a refusal as permanent, throw a `PushRejectedError` (or any error with `permanent: true`) from `push`. EzSync then narrows a refused batch down to the single refused write by pushing halves of it, in order, and parks only that one. See [Custom sync adapter](../extending/custom-sync-adapter.md#errors).
+To mark a refusal as permanent, throw a `PushRejectedError` (or any error with `permanent: true`) from `push`. Ez Sync then narrows a refused batch down to the single refused write by pushing halves of it, in order, and parks only that one. See [Custom sync adapter](../backends/custom.md#errors).
 
 ## Good to know
 

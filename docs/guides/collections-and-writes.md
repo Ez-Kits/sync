@@ -1,4 +1,8 @@
-# Collections and writes
+---
+title: Collections and writes
+description: Define collections, and insert, update or delete records.
+buildsOn: [getting-started/quick-start]
+---
 
 A **collection** is a kind of record your app syncs, such as `todos` or `projects`. Each collection is backed by one table and has a **primary key**. You define collections once and pass them to both the DB adapter and the sync client.
 
@@ -47,7 +51,7 @@ export const todosCollection = defineTypeOrmCollection({
 List the key fields in `primaryField`. The key is then an object of those fields:
 
 ```ts
-// Drizzle: the key is a table constraint, so primaryField is required.
+// With Drizzle, the key is a table constraint, so primaryField is required.
 export const listItems = sqliteTable(
   "list_items",
   { listId: text().notNull(), position: integer().notNull(), label: text().notNull() },
@@ -58,24 +62,31 @@ export const itemsCollection = defineDrizzleCollection({
   table: listItems,
   primaryField: ["listId", "position"],
 });
+```
 
-// TypeORM: two @PrimaryColumn()s, listed in primaryField in any order.
+With TypeORM, mark two `@PrimaryColumn()`s and list them in any order:
+
+```ts
 export const itemsCollection = defineTypeOrmCollection({
   name: "items",
   entity: ListItem,
   primaryField: ["listId", "position"],
 });
+```
 
+Then pass every key field where a single key would go:
+
+```ts
 const { items } = client.collections;
-await items.update({ listId: "l1", position: 1, label: "Eggs" }); // every key field is required
-await items.delete({ listId: "l1", position: 1 });
+await items.update({ listId: "l1", position: 1, label: "Eggs" });
 const item = await items.get({ listId: "l1", position: 1 });
+await items.delete({ listId: "l1", position: 1 });
 ```
 
 - The outbox identifies a record by its key values as a JSON array, in `primaryField` order (`'["l1",1]'`). **Do not reorder `primaryField` while writes are pending**: they would no longer match their records.
 - Delete events, conflict resolvers and custom DB adapters receive the key object as `id`.
 - Pulled data must contain every key field: return them from `deserializeCreate` / `deserializeUpdate`.
-- With Firebase, `resolveRemoteId` maps the key to a document id and `deserializeDeleteId` maps it back; both are required (see [Firebase](../api/client-firebase.md)).
+- With Firebase, `resolveRemoteId` maps the key to a document id and `deserializeDeleteId` maps it back; both are required (see [Firebase](../api/firebase.md)).
 
 ## Write records
 
@@ -114,6 +125,7 @@ Each call:
 
 You can call these from **any tab**, leader or follower. A follower's write is forwarded to the leader.
 
+> [!WARNING]
 > **Always write through `client.collections`.** A write made with the ORM directly, for example `dbAdapter.db.insert(todos).values(...)`, is not recorded in the outbox. It is never pushed, and live queries do not notice it.
 
 ### Bulk writes
@@ -147,7 +159,7 @@ await client.transaction(async (tx) => {
 - Live queries refresh **once**, after the commit.
 - It is atomic **locally**, not on the backend: the push may still send the events in several batches.
 - **Inside the callback, await only `tx` calls.** Any other database work, including `client.collections`, waits for the transaction to end, so the callback stalls until the transaction timeout. Do network calls and other slow work before or after.
-- If the leader tab changes mid-commit, EzSync retries the transaction like a single write (see [Errors when writing](#errors-when-writing)), so the callback may run more than once. Keep it free of side effects other than `tx` calls.
+- If the leader tab changes mid-commit, Ez Sync retries the transaction like a single write (see [Errors when writing](#errors-when-writing)), so the callback may run more than once. Keep it free of side effects other than `tx` calls.
 
 Bulk writes and transactions work from any tab, leader or follower.
 
@@ -163,11 +175,11 @@ A write can reject when:
 
 - the database rejects it (a constraint, a missing table, a wrong column). Fix the data or your schema.
 - the storage is not ready, for example the worker failed to open the database. See [Troubleshooting](troubleshooting.md).
-- the leader tab changed in the middle of the write. EzSync retries this case for you (up to 3 attempts) and checks whether the first attempt already landed, so a write is never applied twice. You only see `LeaderChangedError` if all attempts fail.
+- the leader tab changed in the middle of the write. Ez Sync retries this case for you (up to 3 attempts) and checks whether the first attempt already landed, so a write is never applied twice. You only see `LeaderChangedError` if all attempts fail.
 
 ## Deletes and the backend
 
-A local delete removes the row locally and pushes a **delete event**. How the backend stores a delete is up to the sync adapter. The Firebase adapters keep a **tombstone** (`deleted: true`, `deletedAt`) so other devices learn about the delete. See [Sync with Cloud Firestore](firestore.md#deletes).
+A local delete removes the row locally and pushes a **delete event**. How the backend stores a delete is up to the sync adapter. The Firebase adapters keep a **tombstone** (`deleted: true`, `deletedAt`) so other devices learn about the delete. See [Sync with Cloud Firestore](../backends/firestore.md#deletes).
 
 ## Next
 

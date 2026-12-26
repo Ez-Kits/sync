@@ -99,7 +99,7 @@ function report(what, value, problems) {
   console.error(`\n✖ The ${what} does not follow the convention in AGENTS.md:\n\n    ${value}\n`);
   for (const problem of problems) console.error(`  - ${problem}`);
   console.error(
-    "\nSee docs/contributing/development-flow.md. To skip the hooks once: VP_GIT_HOOKS=0 git commit ...\n",
+    "\nSee contributing/development-flow.md. To skip the hooks once: VP_GIT_HOOKS=0 git commit ...\n",
   );
   process.exitCode = 1;
 }

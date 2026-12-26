@@ -1,4 +1,7 @@
-# Quick start
+---
+title: Quick start
+description: Build a todo list that works offline, then turn on sync.
+---
 
 In this guide you build a small todo list that:
 
@@ -12,7 +15,7 @@ Install the packages first, as shown in [Installation](installation.md).
 
 ## The files you will create
 
-```
+```text
 src/
 ├── db/
 │   ├── schema.ts       # Step 1: your table, in Drizzle
@@ -27,8 +30,7 @@ src/
 
 A **collection** is backed by one table. Describe it with Drizzle, as you normally would:
 
-```ts
-// src/db/schema.ts
+```ts file=src/db/schema.ts
 import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 export const todos = sqliteTable("todos", {
@@ -41,14 +43,14 @@ export const todos = sqliteTable("todos", {
 export type Todo = typeof todos.$inferSelect;
 ```
 
-> **Tip: use string ids** such as `crypto.randomUUID()`. Records are created on many devices at once, so an auto-increment number would collide.
+> [!TIP]
+> **Use string ids** such as `crypto.randomUUID()`. Records are created on many devices at once, so an auto-increment number would collide.
 
 ## Step 2: create the table
 
-EzSync creates its own internal tables, but **not yours**. Write a small migration that creates your table if it is missing:
+Ez Sync creates its own internal tables, but **not yours**. Write a small migration that creates your table if it is missing:
 
-```ts
-// src/db/migrations.ts
+```ts file=src/db/migrations.ts
 import type { DBExecutor } from "@ez-kits/sync-client-core";
 
 export async function migrate(db: DBExecutor): Promise<void> {
@@ -65,14 +67,13 @@ export async function migrate(db: DBExecutor): Promise<void> {
 }
 ```
 
-Keep this SQL in step with `schema.ts`. Later, when you add a column, add an `ALTER TABLE` here. See [Your database schema](../guides/database-schema.md).
+Keep this SQL in step with `schema.ts`. Later, when you add a column, add an `ALTER TABLE` here. See [Create your tables](../guides/database-schema.md).
 
 ## Step 3: the database worker
 
 The database runs inside a **Web Worker**, so heavy queries never freeze your page. Every tab starts this worker; the workers agree on one **leader** that actually opens the database, and the others forward their queries to it. You do not need to manage this; just call `startDBStorageWorker` once:
 
-```ts
-// src/db/worker.ts
+```ts file=src/db/worker.ts
 import { startDBStorageWorker } from "@ez-kits/sync-client-core";
 import {
   destroySqlJsDatabase,
@@ -100,8 +101,7 @@ startDBStorageWorker<SqlJsEngineOptions>({
 
 On the page, create the **DB storage**. It starts the worker from Step 3 and gives you one object to run queries on:
 
-```ts
-// src/db/storage.ts
+```ts file=src/db/storage.ts
 import { createSqlJsDBStorage } from "@ez-kits/sync-client-storage-sqljs";
 
 export const dbStorage = createSqlJsDBStorage({
@@ -117,8 +117,7 @@ export const dbStorage = createSqlJsDBStorage({
 
 Now connect the pieces:
 
-```ts
-// src/sync.ts
+```ts file=src/sync.ts
 import { createSyncClient } from "@ez-kits/sync-client-core";
 import { defineDrizzleCollection } from "@ez-kits/sync-client-drizzle-adapter";
 import { createDrizzleSqliteDBAdapter } from "@ez-kits/sync-client-drizzle-adapter/sqlite";
@@ -147,8 +146,7 @@ There is no backend yet. That is fine: the app already works fully offline. You 
 
 Write through `client.collections.todos`, and read with a **live query**, which runs again whenever the data changes (in this tab or any other):
 
-```ts
-// src/main.ts
+```ts file=src/main.ts
 import { client } from "./sync";
 import { todos } from "./db/schema";
 
@@ -185,19 +183,19 @@ The other operations work the same way:
 
 ```ts
 await client.collections.todos.update({ id, completed: true, updatedAt: Date.now() }); // only the fields you pass change
-await client.collections.todos.delete(id);
 const todo = await client.collections.todos.get(id);
 const all = await client.collections.todos.getMany();
+await client.collections.todos.delete(id);
 ```
 
-> **Important.** Always write through `client.collections`. If you write with Drizzle directly (`dbAdapter.db.insert(...)`), EzSync does not see the change and never syncs it. Reading with Drizzle is fine.
+> [!WARNING]
+> Always write through `client.collections`. If you write with Drizzle directly (`dbAdapter.db.insert(...)`), Ez Sync does not see the change and never syncs it. Reading with Drizzle is fine.
 
 ### Using React instead
 
 Replace `createSyncClient` in `src/sync.ts` with `createSyncClientReact` from `@ez-kits/sync-client-react`:
 
-```ts
-// src/sync.ts
+```ts file=src/sync.ts
 import { createSyncClientReact } from "@ez-kits/sync-client-react";
 // ...the collection and dbAdapter stay the same...
 
@@ -205,8 +203,7 @@ export const { syncClient, SyncClientProvider, useSyncClient, useLiveQuery } =
   createSyncClientReact({ collections: [todosCollection], dbAdapter });
 ```
 
-```tsx
-// src/App.tsx
+```tsx file=src/App.tsx
 import { todos } from "./db/schema";
 import { SyncClientProvider, useLiveQuery, useSyncClient } from "./sync";
 
@@ -254,11 +251,10 @@ More in the [React guide](../guides/react.md).
 ## Step 7: sync with Firestore
 
 1. Create a Firebase project and a Firestore database in the [Firebase console](https://console.firebase.google.com). For this tutorial, start Firestore in **test mode** (open rules). Use real [security rules](https://firebase.google.com/docs/firestore/security/get-started) before you ship.
-2. Copy your web app config from **Project settings → Your apps**.
+2. Copy your web app config from **Project settings**, then **Your apps**.
 3. Create the **sync adapter** and pass it to the client:
 
-```ts
-// src/sync.ts
+```ts file=src/sync.ts
 import { createSyncClient } from "@ez-kits/sync-client-core";
 import { defineDrizzleCollection } from "@ez-kits/sync-client-drizzle-adapter";
 import { createDrizzleSqliteDBAdapter } from "@ez-kits/sync-client-drizzle-adapter/sqlite";
@@ -314,13 +310,13 @@ Reload the app. Your todos appear in the Firestore console, and a todo you add i
 Things to know now that sync is on:
 
 - **Offline is fine.** Writes made offline wait in the outbox and are pushed when the network comes back.
-- **Deletes are soft on the server.** A delete sets `deleted: true` and `deletedAt` on the Firestore document instead of removing it, so other devices learn about it. See [Sync with Cloud Firestore](../guides/firestore.md).
-- **Watching the whole collection** is simple but re-reads it on every start. For larger data, pull only what changed using a checkpoint, as shown in the [Firestore guide](../guides/firestore.md#pull-only-what-changed).
+- **Deletes are soft on the server.** A delete sets `deleted: true` and `deletedAt` on the Firestore document instead of removing it, so other devices learn about it. See [Sync with Cloud Firestore](../backends/firestore.md).
+- **Watching the whole collection** is simple but re-reads it on every start. For larger data, pull only what changed using a checkpoint, as shown in the [Firestore guide](../backends/firestore.md#pull-only-what-changed).
 
-## What's next
+## Next steps
 
-- [How EzSync works](../guides/how-it-works.md): the mental model in ten minutes.
+- [How it works](concepts.md): the mental model in ten minutes.
 - [Syncing](../guides/syncing.md): status, offline, and many tabs.
-- [Conflict resolution](../guides/conflict-resolution.md): what happens when two devices edit the same todo.
-- [Rejected writes](../guides/rejected-writes.md): when security rules refuse a write.
-- The complete [Drizzle + Firestore example](../../examples/todo-react-drizzle-firestore).
+- [Resolve conflicts](../guides/conflict-resolution.md): what happens when two devices edit the same todo.
+- [Handle refused writes](../guides/rejected-writes.md): when security rules refuse a write.
+- The complete [Drizzle + Firestore example](https://github.com/Ez-Kits/sync/tree/main/examples/todo-react-drizzle-firestore).

@@ -1,6 +1,9 @@
-# Installation
+---
+title: Installation
+description: Pick the packages you need and install them.
+---
 
-You install EzSync as a few small packages. A typical app needs **four**: the core, one DB adapter, one storage engine and (optionally) one sync adapter.
+You install Ez Sync as a few small packages. A typical app needs **four**: the core, one DB adapter, one storage engine and (optionally) one sync adapter.
 
 ## Requirements
 
@@ -17,7 +20,7 @@ You install EzSync as a few small packages. A typical app needs **four**: the co
 | The core (always)                 | `@ez-kits/sync-client-core`                                                                                                                                                                                                                                                    |
 | An ORM bridge (a **DB adapter**)  | `@ez-kits/sync-client-drizzle-adapter` + `drizzle-orm` **or** `@ez-kits/sync-client-typeorm-adapter` + `typeorm`                                                                                                                                                               |
 | A database (a **storage engine**) | `@ez-kits/sync-client-storage-sqljs` + `sql.js` **or** `@ez-kits/sync-client-storage-sqlite-wasm` + `@sqlite.org/sqlite-wasm` **or** `@ez-kits/sync-client-storage-wa-sqlite` + `@journeyapps/wa-sqlite` **or** `@ez-kits/sync-client-storage-pglite` + `@electric-sql/pglite` |
-| A backend (a **sync adapter**)    | `@ez-kits/sync-client-firebase` + `firebase`, **or** `@ez-kits/sync-durable-object` (your own [Cloudflare server](../guides/durable-objects.md)), or [your own](../extending/custom-sync-adapter.md), or none for local-only                                                   |
+| A backend (a **sync adapter**)    | `@ez-kits/sync-client-firebase` + `firebase`, **or** `@ez-kits/sync-durable-object` (your own [Cloudflare server](../backends/durable-objects.md)), or [your own](../backends/custom.md), or none for local-only                                                   |
 | Optional extras                   | `@ez-kits/sync-client-react` (React hooks), `@ez-kits/sync-client-conflict-resolution` (conflict policies)                                                                                                                                                                     |
 
 Not sure? Use the **recommended starter stack**. It is what the quick start uses:
@@ -27,7 +30,7 @@ Not sure? Use the **recommended starter stack**. It is what the quick start uses
 - **Firestore** (if you want a hosted backend),
 - **React** bindings (if your app uses React).
 
-The SQL dialect must match: sql.js, SQLite WASM and wa-sqlite speak **SQLite**; PGlite speaks **Postgres**. Both ORM adapters support both dialects. See [Choosing a storage engine](../guides/storage-engines.md) for the trade-offs.
+The SQL dialect must match: sql.js, SQLite WASM and wa-sqlite speak **SQLite**; PGlite speaks **Postgres**. Both ORM adapters support both dialects. See [Choose a storage engine](../guides/storage-engines.md) for the trade-offs.
 
 ## Step 2: install
 
@@ -51,7 +54,7 @@ npm install -D @types/sql.js
 
 ### Version notes
 
-| Peer dependency           | Version EzSync is built and tested against                                |
+| Peer dependency           | Version Ez Sync is built and tested against                                |
 | ------------------------- | ------------------------------------------------------------------------- |
 | `drizzle-orm`             | `1.0.0-rc.5` (the 1.0 line with `defineRelations`; 0.x is not supported)  |
 | `typeorm`                 | `^0.3.28`                                                                 |
@@ -82,7 +85,7 @@ npm install @ez-kits/sync-client-typeorm-adapter typeorm reflect-metadata
 
 ## Step 3: check your bundler
 
-The storage engine runs in a **Web Worker** that you create. With Vite this works out of the box. A few engines need one extra line of configuration; it is listed on each engine's page in [Choosing a storage engine](../guides/storage-engines.md).
+The storage engine runs in a **Web Worker** that you create. With Vite this works out of the box. A few engines need one extra line of configuration; it is listed on each engine's page in [Choose a storage engine](../guides/storage-engines.md).
 
 ## Next step
 

@@ -1,6 +1,10 @@
-# Upgrading to 0.5 (the Rust sync engine)
+---
+title: Upgrade to 0.5
+description: What changes when you move from 0.4.
+demo: false
+---
 
-From 0.5, the sync engine of `@ez-kits/sync-client-core` is written in Rust and ships as WebAssembly inside the package. The same engine powers the native [`ezsync`](../../crates/ezsync/README.md) crate. For most apps the upgrade is a version bump: collections, writes, queries, `startSync`, conflict resolution, the adapters and the storage engines keep their API and their types.
+From 0.5, the sync engine of `@ez-kits/sync-client-core` is written in Rust and ships as WebAssembly inside the package. The same engine powers the native [`ezsync`](https://github.com/Ez-Kits/sync/blob/main/crates/ezsync/README.md) crate. For most apps the upgrade is a version bump: collections, writes, queries, `startSync`, conflict resolution, the adapters and the storage engines keep their API and their types.
 
 ## What stays the same
 
@@ -10,13 +14,13 @@ From 0.5, the sync engine of `@ez-kits/sync-client-core` is written in Rust and 
 
 ## What changed
 
-These are breaking only if you extended EzSync yourself.
+These are breaking only if you extended Ez Sync yourself.
 
 | Removed                                                                                                                                                                                                                                                        | Instead                                                                                                                                                                                                         |
 | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ILocalChangeStore`, `AtomicLocalChangeStore` and their types (`StoredChangeBusEvent`, `PendingEventKey`, `RecordKey`, `SkippedRemoteEvent`, `RecordRevision`, `LocalChangeScope`, `APPLIED_EVENT_RETENTION_MS`)                                               | The engine keeps the outbox and the sync state itself. A custom outbox store is no longer supported.                                                                                                            |
 | `BaseDBAdapter.localChangeStore`                                                                                                                                                                                                                               | Give each transaction context a `sql` executor that runs on the same transaction (for plain SQL, `tx` itself). Optionally implement `initialize()`. See [Custom DB adapter](../extending/custom-db-adapter.md). |
-| `BaseSyncHandler`, `GlobalSyncHandler`, `CollectionSyncHandler`, `SyncHandler`                                                                                                                                                                                 | Internal now. Use `createSyncClient` and a [sync adapter](../extending/custom-sync-adapter.md).                                                                                                                 |
+| `BaseSyncHandler`, `GlobalSyncHandler`, `CollectionSyncHandler`, `SyncHandler`                                                                                                                                                                                 | Internal now. Use `createSyncClient` and a [sync adapter](../backends/custom.md).                                                                                                                 |
 | `executeLocalMutation`, `executeLocalMutations`, `isLocalMutationCommitted`, `createLocalMutationSink`, `toStoredChangeBusEvent`, `toChangeBusEvent`, `LocalMutation`, `CommittedLocalMutation`, `LocalMutationWriter`, `LocalMutationOutcome`, `MutationSink` | Write through collections or `client.transaction`.                                                                                                                                                              |
 
 One behaviour changed:
