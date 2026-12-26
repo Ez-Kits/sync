@@ -24,6 +24,7 @@
     "packages/client-storage-pglite": {},
     "packages/client-storage-sqlite-wasm": {},
     "packages/client-storage-sqljs": {},
+    "packages/client-storage-tauri": {},
     "packages/client-storage-wa-sqlite": {},
     "packages/client-conflict-resolution": {},
     "packages/client-firebase": {},
@@ -36,6 +37,12 @@
       "extra-files": [
         { "type": "generic", "path": "/Cargo.toml" },
         { "type": "generic", "path": "/crates/ezsync/Cargo.toml" },
+        { "type": "generic", "path": "/crates/tauri-plugin-ezsync/Cargo.toml" },
+        {
+          "type": "toml",
+          "path": "/crates/tauri-plugin-ezsync/Cargo.lock",
+          "jsonpath": "$.package[?(@.name.value == 'tauri-plugin-ezsync')].version"
+        },
         {
           "type": "toml",
           "path": "/Cargo.lock",

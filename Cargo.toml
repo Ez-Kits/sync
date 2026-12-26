@@ -1,6 +1,8 @@
 [workspace]
 resolver = "2"
 members = ["crates/*"]
+# Needs a webview to build; see its Cargo.toml.
+exclude = ["crates/tauri-plugin-ezsync"]
 
 [workspace.package]
 version = "0.5.0" # x-release-please-version

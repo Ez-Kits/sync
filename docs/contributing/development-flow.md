@@ -57,6 +57,7 @@ Run `vp install` again after every pull from `main`: it also rebuilds the WASM a
 | `crates/ezsync-core`                                  | every sync rule, with no I/O; `no_std`. Start with `crates/README.md`              |
 | `crates/ezsync-wasm`                                  | the browser bindings, and their tests on sql.js and PGlite                         |
 | `crates/ezsync`                                       | the native Rust client (rusqlite, tokio, Durable Object transport)                 |
+| `crates/tauri-plugin-ezsync`                          | the Tauri plugin that opens a native SQLite file (a Cargo workspace of its own)    |
 | `crates/ezsync-conformance/scenarios`                 | JSON scenarios every runtime must pass                                             |
 | `packages/client-core`                                | the public TypeScript API, leader election, and the host the WASM engine runs on   |
 | `packages/client-storage-*`                           | database engines: in a worker for browsers, native SQLite for Node.js and Electron |
@@ -123,6 +124,7 @@ Things to know:
 - **Mind the speed.** Sync must stay as fast as the last release. For changes on the write or pull path, compare with `main` using `vp node scripts/bench/sync-bench.mjs <repo root> sqlite|postgres <runs>`, and put the numbers in the PR.
 - **The Durable Object end-to-end test** needs built packages: `vp run --filter './packages/*' build`, then `vp run test:native` in `packages/sync-durable-object`. It starts `wrangler dev` and the native example.
 - **The Electron end-to-end test** needs built packages too: run `vp run test:e2e` in `packages/client-storage-electron`. It opens real windows, so on Linux without a display put `xvfb-run -a` in front of `node tests-e2e/run.ts`. The first run downloads Electron.
+- **The Tauri end-to-end test** works the same way: `vp run test:e2e` in `packages/client-storage-tauri`. It compiles the plugin in `crates/tauri-plugin-ezsync`, which needs [Tauri's prerequisites](https://v2.tauri.app/start/prerequisites/).
 
 ## 5. Open a pull request
 
