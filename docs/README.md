@@ -37,19 +37,20 @@ Task-focused pages. Read them when you need them.
 
 One page per package, listing every export with its options.
 
-| Package                                                                         | What it gives you                                      |
-| ------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| [`@ez-kits/sync-client-core`](api/client-core.md)                               | `createSyncClient`, storage helpers, all the contracts |
-| [`@ez-kits/sync-client-drizzle-adapter`](api/client-drizzle-adapter.md)         | Drizzle ORM adapter (SQLite and Postgres)              |
-| [`@ez-kits/sync-client-typeorm-adapter`](api/client-typeorm-adapter.md)         | TypeORM adapter (SQLite and Postgres)                  |
-| [`@ez-kits/sync-client-react`](api/client-react.md)                             | React provider and hooks                               |
-| [`@ez-kits/sync-client-storage-sqljs`](api/client-storage-sqljs.md)             | SQLite (sql.js) in a worker, saved to IndexedDB        |
-| [`@ez-kits/sync-client-storage-sqlite-wasm`](api/client-storage-sqlite-wasm.md) | Official SQLite WASM in a worker, saved to OPFS        |
-| [`@ez-kits/sync-client-storage-wa-sqlite`](api/client-storage-wa-sqlite.md)     | wa-sqlite in a worker, saved to OPFS or IndexedDB      |
-| [`@ez-kits/sync-client-storage-pglite`](api/client-storage-pglite.md)           | Postgres (PGlite) in a worker, saved to IndexedDB      |
-| [`@ez-kits/sync-client-firebase`](api/client-firebase.md)                       | Sync adapters for Firestore and Realtime Database      |
-| [`@ez-kits/sync-client-conflict-resolution`](api/client-conflict-resolution.md) | Ready-made conflict policies                           |
-| [`@ez-kits/sync-durable-object`](api/sync-durable-object.md)                    | Cloudflare Durable Object sync server and its adapter  |
+| Package                                                                               | What it gives you                                      |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| [`@ez-kits/sync-client-core`](api/client-core.md)                                     | `createSyncClient`, storage helpers, all the contracts |
+| [`@ez-kits/sync-client-drizzle-adapter`](api/client-drizzle-adapter.md)               | Drizzle ORM adapter (SQLite and Postgres)              |
+| [`@ez-kits/sync-client-typeorm-adapter`](api/client-typeorm-adapter.md)               | TypeORM adapter (SQLite and Postgres)                  |
+| [`@ez-kits/sync-client-react`](api/client-react.md)                                   | React provider and hooks                               |
+| [`@ez-kits/sync-client-storage-sqljs`](api/client-storage-sqljs.md)                   | SQLite (sql.js) in a worker, saved to IndexedDB        |
+| [`@ez-kits/sync-client-storage-sqlite-wasm`](api/client-storage-sqlite-wasm.md)       | Official SQLite WASM in a worker, saved to OPFS        |
+| [`@ez-kits/sync-client-storage-wa-sqlite`](api/client-storage-wa-sqlite.md)           | wa-sqlite in a worker, saved to OPFS or IndexedDB      |
+| [`@ez-kits/sync-client-storage-pglite`](api/client-storage-pglite.md)                 | Postgres (PGlite) in a worker, saved to IndexedDB      |
+| [`@ez-kits/sync-client-storage-better-sqlite3`](api/client-storage-better-sqlite3.md) | Native SQLite file for Node.js and Electron            |
+| [`@ez-kits/sync-client-firebase`](api/client-firebase.md)                             | Sync adapters for Firestore and Realtime Database      |
+| [`@ez-kits/sync-client-conflict-resolution`](api/client-conflict-resolution.md)       | Ready-made conflict policies                           |
+| [`@ez-kits/sync-durable-object`](api/sync-durable-object.md)                          | Cloudflare Durable Object sync server and its adapter  |
 
 ## Extending EzSync
 

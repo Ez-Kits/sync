@@ -9,6 +9,7 @@ export default defineConfig({
       "./packages/client-typeorm",
       "./packages/client-firebase",
       "./packages/client-conflict-resolution",
+      "./packages/client-storage-better-sqlite3",
       "./packages/client-storage-sqljs",
       "./packages/client-storage-pglite",
       "./packages/client-storage-sqlite-wasm",
