@@ -74,6 +74,8 @@ vp test            # run the tests
 vp run build -r    # build every package
 ```
 
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before you open a pull request. The [development flow](docs/contributing/development-flow.md) covers setup, the Rust toolchain and the checks; the [release flow](docs/contributing/release-flow.md) covers how merged changes ship.
+
 ## License
 
 [MIT](https://github.com/Ez-Kits/sync/blob/main/LICENSE)

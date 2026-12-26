@@ -80,3 +80,9 @@ These docs are written to be read by people and by coding agents. If you are an 
 - In React, list the props and state that the `query` passed to `useLiveQuery` reads in its `deps` option (like `useEffect` dependencies). `query` itself need not be stable; without `deps`, a changed value is only used on the next change of the watched collections.
 - Only one tab (the **leader**) syncs. `client.role` tells you which one this is; this is expected, not a bug.
 - The authoritative type definitions live in `packages/*/src`. When a doc and the source disagree, trust the source and fix the doc.
+
+## Contributing
+
+- [Contributing](../CONTRIBUTING.md): the rules every change follows.
+- [Development flow](contributing/development-flow.md): set up the repo, make a change, test it and get it merged.
+- [Release flow](contributing/release-flow.md): how merged changes become npm packages and Rust crates.
