@@ -376,3 +376,23 @@ A transaction-based push and a stored copy of the server's row were rejected. Th
 - Bundlers must copy one `.wasm` file, and a Content Security Policy must allow `'wasm-unsafe-eval'`.
 - `ezsync-core` must keep 100% line, function and region coverage (see `AGENTS.md`).
 - Applied event ids are pruned at most once an hour of event time rather than on every write; they are still kept for at least `APPLIED_EVENT_RETENTION_MS`.
+
+## ADR-22: Electron windows reach a native database in the main process through the worker protocol
+
+- **Status:** Accepted
+- **Date:** 2026-12-27 (branch `feature/electron-storage`)
+
+**Context.** An Electron app can keep its data in a native SQLite file, but only its main process should open it: windows are sandboxed, and several may be open at once. The client, the ORM adapters and the sync adapters already run in a window as they do in a browser tab.
+
+**Decision.** `sync-client-storage-better-sqlite3` provides the native engine and `sync-client-storage-electron` connects windows to it.
+
+- **One node per window, in the main process.** Each window's storage opens a `MessagePort` to the main process, which runs `startDBStorageWorker` on it, as a worker would (ADR-19). The nodes elect a leader with the main process's own Web Locks and `BroadcastChannel`, so leadership, failover and rollback behave as between tabs (ADR-7). Electron 40 is the first release whose Node.js has Web Locks.
+- **A port, not a relayed channel.** The port closes by itself when its window closes, reloads, navigates or crashes. That is the only signal the main process needs to release leadership and roll back an open transaction.
+- **The page chooses only a `key`.** The main process picks the file and the engine's options. It refuses iframes, and by default pages that did not come with the app.
+- **Sync stays in the leading window.** Running the client in the main process instead would need a second protocol for collections, live queries and conflict resolvers.
+
+**Consequences.**
+
+- An app without an open window does not sync. A hidden window is enough.
+- better-sqlite3 is synchronous, so a slow query blocks the main process while it runs.
+- Locks do not reach a second instance of the app, so the app must take Electron's single instance lock.

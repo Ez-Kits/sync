@@ -1,6 +1,6 @@
 # Examples
 
-Small apps that each show one package. They share one todo list, so the differences stand out. Run any of them with `vp dev` in its folder (the terminal example has its own command in its README), after `vp install` at the repository root.
+Small apps that each show one package. They share one todo list, so the differences stand out. Run any of them with `vp dev` in its folder (the terminal and Electron examples have their own commands in their READMEs), after `vp install` at the repository root.
 
 | Example                                                        | Package                                       | Shows                                                       | Backend                         |
 | -------------------------------------------------------------- | --------------------------------------------- | ----------------------------------------------------------- | ------------------------------- |
@@ -12,6 +12,7 @@ Small apps that each show one package. They share one todo list, so the differen
 | [client-storage-wa-sqlite](client-storage-wa-sqlite)           | `@ez-kits/sync-client-storage-wa-sqlite`      | wa-sqlite on OPFS or IndexedDB                              | none                            |
 | [client-storage-pglite](client-storage-pglite)                 | `@ez-kits/sync-client-storage-pglite`         | Postgres in the browser with Drizzle's pg dialect           | none                            |
 | [client-storage-better-sqlite3](client-storage-better-sqlite3) | `@ez-kits/sync-client-storage-better-sqlite3` | A todo list in the terminal, saved to a native SQLite file  | none                            |
+| [client-storage-electron](client-storage-electron)             | `@ez-kits/sync-client-storage-electron`       | A desktop app whose windows share a native SQLite file      | none                            |
 | [client-core](client-core)                                     | `@ez-kits/sync-client-core`                   | A custom sync adapter, devices, going offline               | in-memory REST API in Vite      |
 | [client-conflict-resolution](client-conflict-resolution)       | `@ez-kits/sync-client-conflict-resolution`    | The conflict policies, side by side                         | in-memory REST API in Vite      |
 | [client-firebase](client-firebase)                             | `@ez-kits/sync-client-firebase`               | Realtime Database sync                                      | Firebase emulator (needs Java)  |

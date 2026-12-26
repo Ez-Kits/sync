@@ -3,6 +3,8 @@ import { defineConfig, type PluginOption } from "vite-plus";
 interface PackageConfigOptions {
   /** Build entries; the bundler's default when left out. */
   entry?: string[] | Record<string, string>;
+  /** Entries built as one CommonJS file each, e.g. a sandboxed Electron preload script. */
+  commonjsEntry?: string[];
   /** Replaces the default test files, for a second config that runs other tests. */
   tests?: string[];
   /** Added to the default test files, e.g. `.test.tsx`. */
@@ -21,18 +23,22 @@ interface PackageConfigOptions {
 export function definePackageConfig(options: PackageConfigOptions = {}) {
   const {
     entry,
+    commonjsEntry,
     tests = ["tests/**/*.test.ts"],
     extraTests = [],
     extraTypeTests = [],
     coverageExclude = [],
   } = options;
+  const dts = { generator: "tsgo" } as const;
   return defineConfig({
     ...(options.plugins && { plugins: options.plugins }),
-    pack: {
-      dts: { generator: "tsgo" },
-      exports: true,
-      ...(entry && { entry }),
-    },
+    pack: commonjsEntry
+      ? // Two builds share `dist`: neither may empty it or write `exports` for its half.
+        [
+          { dts, clean: false, ...(entry && { entry }) },
+          { dts, clean: false, entry: commonjsEntry, format: "cjs" },
+        ]
+      : { dts, exports: true, ...(entry && { entry }) },
     lint: { options: { typeAware: true, typeCheck: true } },
     fmt: {},
     test: {
