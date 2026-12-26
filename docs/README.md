@@ -28,6 +28,7 @@ Task-focused pages. Read them when you need them.
 | [Conflict resolution](guides/conflict-resolution.md)       | decide what happens when local and remote edits meet                  |
 | [Rejected writes](guides/rejected-writes.md)               | handle writes the backend refuses (security rules, signed-out user)   |
 | [React](guides/react.md)                                   | use the provider and the `useLiveQuery` hook                          |
+| [Electron](guides/electron.md)                             | share one native SQLite file between the windows of a desktop app     |
 | [Node.js and tests](guides/node-and-tests.md)              | run EzSync without workers, in scripts and unit tests                 |
 | [Troubleshooting](guides/troubleshooting.md)               | fix a common error or understand a strange behaviour                  |
 | [Upgrading to 0.5](guides/upgrading.md)                    | move from 0.4 to the Rust sync engine                                 |
@@ -48,6 +49,7 @@ One page per package, listing every export with its options.
 | [`@ez-kits/sync-client-storage-wa-sqlite`](api/client-storage-wa-sqlite.md)           | wa-sqlite in a worker, saved to OPFS or IndexedDB      |
 | [`@ez-kits/sync-client-storage-pglite`](api/client-storage-pglite.md)                 | Postgres (PGlite) in a worker, saved to IndexedDB      |
 | [`@ez-kits/sync-client-storage-better-sqlite3`](api/client-storage-better-sqlite3.md) | Native SQLite file for Node.js and Electron            |
+| [`@ez-kits/sync-client-storage-electron`](api/client-storage-electron.md)             | One native database for the windows of an Electron app |
 | [`@ez-kits/sync-client-firebase`](api/client-firebase.md)                             | Sync adapters for Firestore and Realtime Database      |
 | [`@ez-kits/sync-client-conflict-resolution`](api/client-conflict-resolution.md)       | Ready-made conflict policies                           |
 | [`@ez-kits/sync-durable-object`](api/sync-durable-object.md)                          | Cloudflare Durable Object sync server and its adapter  |

@@ -52,6 +52,31 @@ jobs:
       - run: vp check
       - run: vp test
 
+  # Windows of a real Electron app sharing one native database.
+  electron:
+    needs: wasm
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v4
+        with:
+          name: wasm-core
+          path: packages/client-core/wasm
+      - uses: voidzero-dev/setup-vp@v1.22.0
+        with:
+          node-version: "24"
+          cache: true
+      - run: vp run --filter './packages/*' build
+      - run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} node tests-e2e/run.ts
+        working-directory: packages/client-storage-electron
+
   rust:
     needs: wasm
     runs-on: ubuntu-latest
