@@ -22,7 +22,8 @@ These come from [`AGENTS.md`](AGENTS.md), which people and coding agents both fo
 4. **Sync behaviour changes come with a conformance scenario** in `crates/ezsync-conformance/scenarios`, which the Rust core, the native client and the WASM build on sql.js and PGlite all run.
 5. **The public TypeScript API stays type-safe.** The `*.test-d.ts` type tests must pass. If you change an exported type, update its type test and its page under `docs/api/`.
 6. **Docs move with code.** A change users can see updates the matching page in `docs/` in the same pull request. A breaking change also updates `docs/guides/upgrading.md`.
-7. **Follow every `AGENTS.md`** in the folders you touch.
+7. **Never edit versions or changelogs by hand**, in `package.json`, `Cargo.toml`, `Cargo.lock`, `crates/version.txt` or any `CHANGELOG.md`. release-please owns them (see the [release flow](docs/contributing/release-flow.md)).
+8. **Follow every `AGENTS.md`** in the folders you touch.
 
 ## Pull requests
 
