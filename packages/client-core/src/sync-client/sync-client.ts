@@ -3,7 +3,11 @@ import type {
   ChangeBusEvent,
   ChangeBusEventDataMapFromCollectionConfigMap,
 } from "../change-bus";
-import { createCheckpointStorage, type CheckpointStorage } from "../checkpoint-storage";
+import {
+  createCheckpointStorage,
+  jsonCheckpointSerializer,
+  type CheckpointStorage,
+} from "../checkpoint-storage";
 import {
   CollectionRuntime,
   TransactionCollection,
@@ -22,14 +26,15 @@ import {
   type MutationSink,
 } from "../collection/local-mutation";
 import type { BaseDBAdapter } from "../db-adapter";
+import { createLocalChangeStore } from "../local-change-store/store";
 import {
   DBStorageDestroyUnsupportedError,
   isRetriableError,
   type DBRole,
   type DBStorage,
 } from "../db-storage";
-import { SyncHandler, globalSyncCollections } from "../sync-handler";
-import type { SyncStatusEvent } from "../sync-handler";
+import { SyncHandler, globalSyncCollections } from "../sync-handler/sync-handler";
+import type { CheckpointSerializer, SyncStatusEvent } from "../sync-handler";
 import { deepEqual } from "./deep-equal";
 import {
   PendingWritesError,
@@ -78,13 +83,9 @@ function isBrowserNetworkAvailable(): boolean {
 function assertDBAdapter(dbAdapter: BaseDBAdapter<any, any, any> | undefined): void {
   if (
     typeof dbAdapter?.commitLocalMutation !== "function" ||
-    typeof dbAdapter.dbStorage?.transaction !== "function" ||
-    dbAdapter.localChangeStore?.atomicLocalMutationCapability !== "atomic" ||
-    typeof dbAdapter.localChangeStore.initialize !== "function"
+    typeof dbAdapter.dbStorage?.transaction !== "function"
   ) {
-    throw new Error(
-      "Sync clients require a database adapter with a DB storage and an atomic local-change store.",
-    );
+    throw new Error("Sync clients require a database adapter with a DB storage.");
   }
 }
 
@@ -125,7 +126,10 @@ export class SyncClientImpl<
 > implements SyncClient<C, DB, TCheckpoint> {
   readonly collections: TCollectionRuntimeRecord<C>;
   private readonly dbAdapter: DB;
+  /** The outbox and sync state, in the `ez_sync_*` tables of the adapter's storage. */
+  private readonly localChangeStore: ReturnType<typeof createLocalChangeStore>;
   private readonly checkpoints: CheckpointStorage<CollectionNames<C>, TCheckpoint>;
+  private readonly serializerFor: (collection: string) => CheckpointSerializer<TCheckpoint>;
   private readonly dbStorage: DBStorage;
   private readonly tabs: SyncTabChannel;
   private readonly localOnly: Set<string>;
@@ -159,17 +163,17 @@ export class SyncClientImpl<
     assertSingleSyncAdapter(config.collections, config.syncAdapter);
     this.localOnly = localOnlyCollections(config.collections, config.syncAdapter);
     this.dbAdapter = config.dbAdapter;
+    this.localChangeStore = createLocalChangeStore(config.dbAdapter.dbStorage);
     // In the adapter's own store, so a pulled checkpoint commits in the transaction of its rows.
     // Serialized by the client's `checkpointSerializer`, else by the adapter that syncs the collection.
     const ownAdapters = new Map(
       config.collections.map((collection) => [String(collection.name), collection.syncAdapter]),
     );
-    this.checkpoints = createCheckpointStorage(
-      config.dbAdapter.localChangeStore,
-      (collectionName) =>
-        config.checkpointSerializer ??
-        (ownAdapters.get(collectionName) ?? config.syncAdapter)?.checkpointSerializer,
-    );
+    this.serializerFor = (collectionName) =>
+      config.checkpointSerializer ??
+      (ownAdapters.get(collectionName) ?? config.syncAdapter)?.checkpointSerializer ??
+      jsonCheckpointSerializer;
+    this.checkpoints = createCheckpointStorage(this.localChangeStore, this.serializerFor);
     this.dbStorage = config.dbAdapter.dbStorage;
     this.tabs = new SyncTabChannel(this.dbStorage.key);
     // The leader's state is the one every context shows.
@@ -183,8 +187,7 @@ export class SyncClientImpl<
     );
     this.pendingWrites = new PendingWritesTracker(async () => {
       await this.initialized;
-      const store = this.dbAdapter.localChangeStore;
-      return store.getPendingEventKeys ? store.getPendingEventKeys() : store.getPendingEvents();
+      return this.localChangeStore.getPendingEventKeys();
     });
 
     const mutations: MutationSink = { commit: (fn) => this.commitMutations(fn) };
@@ -247,9 +250,9 @@ export class SyncClientImpl<
         stream: "local",
       }),
     );
-    this.initialized = this.dbStorage.ready.then(() =>
-      this.dbAdapter.localChangeStore.initialize(),
-    );
+    this.initialized = this.dbStorage.ready
+      .then(() => this.localChangeStore.initialize())
+      .then(() => this.dbAdapter.initialize?.());
     void this.initialized.then(
       () => {
         this.isInitialized = true;
@@ -388,9 +391,9 @@ export class SyncClientImpl<
       return;
     }
     // A full re-pull: with its revisions kept, every pulled record would count as already seen.
-    await this.dbAdapter.transaction(async (_tx, { native }) => {
-      await this.checkpoints.saveCheckpoint(collection, undefined, native);
-      await this.dbAdapter.localChangeStore.removeRevisions(String(collection), native);
+    await this.dbAdapter.transaction(async (_tx, { sql }) => {
+      await this.checkpoints.saveCheckpoint(collection, undefined, sql);
+      await this.localChangeStore.removeRevisions(String(collection), sql);
     });
   };
 
@@ -574,6 +577,8 @@ export class SyncClientImpl<
   private teardown(): void {
     for (const reject of this.waiters) reject();
     this.stopSync();
+    this.syncHandler?.dispose();
+    this.syncHandler = undefined;
     for (const cleanup of this.cleanups) cleanup();
     this.cleanups = [];
     this.tabs.close();
@@ -627,7 +632,7 @@ export class SyncClientImpl<
   private async commitMutations<T>(
     fn: (writer: LocalMutationWriter) => Promise<T>,
   ): Promise<LocalMutationOutcome<T>> {
-    const { localChangeStore } = this.dbAdapter;
+    const { localChangeStore } = this;
     let previous: LocalMutationOutcome<T> | undefined;
     for (let attempt = 1; ; attempt += 1) {
       try {
@@ -681,7 +686,7 @@ export class SyncClientImpl<
     const hadStartupError = this.startupError !== undefined;
     this.startupError = undefined;
     this.appliedRole = role;
-    this.syncHandler?.stopAll();
+    this.syncHandler?.dispose();
     const handler = role === "leader" ? this.createSyncHandler() : undefined;
     this.syncHandler = handler;
     // A new leader's handler has parked nothing and pulled nothing yet; a follower asks the leader.
@@ -714,8 +719,7 @@ export class SyncClientImpl<
       collections: this.config.collections,
       db: this.dbAdapter,
       changeBus: this.changeBus,
-      checkpointStorage: this.checkpoints,
-      localChangeStore: this.dbAdapter.localChangeStore,
+      checkpointSerializer: this.serializerFor,
       syncAdapter: this.config.syncAdapter,
       onSyncError: (error) => this.setStatus("error", error),
       onSyncSuccess: () => this.setStatus("syncing"),
@@ -741,7 +745,7 @@ export class SyncClientImpl<
 
   /** Collections with a stored checkpoint were pulled before: their local data can be shown. */
   private async markCheckpointedCollections(): Promise<void> {
-    const store = this.dbAdapter.localChangeStore;
+    const store = this.localChangeStore;
     try {
       const names = Object.keys(this.pullState.current);
       const stored = await Promise.all(names.map((name) => store.getCheckpoint(name)));

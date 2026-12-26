@@ -1,0 +1,54 @@
+{
+  "name": "push-outbox-in-commit-order",
+  "description": "Writes made before sync starts are pushed in commit order across records and leave the outbox once accepted.",
+  "adr": [5, 9],
+  "steps": [
+    {
+      "write": {
+        "id": "e1",
+        "type": "create",
+        "recordId": "1",
+        "data": {
+          "title": "a"
+        }
+      }
+    },
+    {
+      "write": {
+        "id": "e2",
+        "type": "create",
+        "recordId": "2",
+        "data": {
+          "title": "b"
+        }
+      }
+    },
+    {
+      "write": {
+        "id": "e3",
+        "type": "update",
+        "recordId": "1",
+        "data": {
+          "title": "a2"
+        }
+      }
+    },
+    "start",
+    {
+      "expect": {
+        "accepted": ["e1", "e2", "e3"],
+        "pending": [],
+        "rows": {
+          "1": {
+            "id": 1,
+            "title": "a2"
+          },
+          "2": {
+            "id": 2,
+            "title": "b"
+          }
+        }
+      }
+    }
+  ]
+}

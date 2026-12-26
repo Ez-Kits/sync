@@ -24,8 +24,8 @@ const echo = (title: string, updatedAt: number) => ({
 for (const scope of ["global", "collection"] as const) {
   test(`${scope}: a failed pull commit re-subscribes from the persisted checkpoint`, async () => {
     const f = fixture(scope);
-    f.checkpoints.set("todos", "c0");
-    f.start();
+    await f.setCheckpoint("c0");
+    await f.start();
     await vi.waitFor(() => expect(f.streams).toHaveLength(1));
     const stale = f.streams[0]!;
     expect(stale.options.checkpoint).toEqual({ todos: "c0" });
@@ -46,7 +46,7 @@ for (const scope of ["global", "collection"] as const) {
     });
     await settle();
     expect(f.rows.has("2")).toBe(false);
-    expect(f.checkpointStorage.saveCheckpoint).not.toHaveBeenCalled();
+    expect(await f.checkpoint()).toBe("c0");
 
     await vi.waitFor(() => expect(f.streams).toHaveLength(2));
     const fresh = f.streams[1]!;
@@ -58,7 +58,7 @@ for (const scope of ["global", "collection"] as const) {
       ],
       checkpoint: { todos: "c2" },
     });
-    await vi.waitFor(() => expect(f.checkpoints.get("todos")).toBe("c2"));
+    await vi.waitFor(async () => expect(await f.checkpoint()).toBe("c2"));
     expect([...f.rows.keys()]).toEqual(["1", "2"]);
     f.stop();
     expect(fresh.cleanup).toHaveBeenCalledOnce();
@@ -66,7 +66,7 @@ for (const scope of ["global", "collection"] as const) {
 
   test(`${scope}: batches queued behind a failed pull commit are dropped`, async () => {
     const f = fixture(scope);
-    f.start();
+    await f.start();
     await vi.waitFor(() => expect(f.streams).toHaveLength(1));
     const stale = f.streams[0]!;
     let fail!: (error: unknown) => void;
@@ -85,7 +85,7 @@ for (const scope of ["global", "collection"] as const) {
     fail(new Error("leader changed"));
     await settle();
     expect(f.rows.size).toBe(0);
-    expect(f.checkpointStorage.saveCheckpoint).not.toHaveBeenCalled();
+    expect(await f.checkpoint()).toBeUndefined();
     expect(f.onRemoteChangesCommitted).not.toHaveBeenCalled();
     expect(stale.cleanup).toHaveBeenCalledOnce();
     await vi.waitFor(() => expect(f.streams).toHaveLength(2));
@@ -97,18 +97,16 @@ for (const scope of ["global", "collection"] as const) {
     const f = fixture(scope, { resolveConflict: () => "remote" });
     await f.writeLocally(localEvent("e1", "update", { id: 1, title: "local" }));
     const release = f.holdPushes();
-    f.start();
+    await f.start();
     await vi.waitFor(() => expect(f.streams).toHaveLength(1));
     // A push already in flight read e1 before the pull rewrote the outbox.
     expect(f.pushed).toHaveLength(1);
     f.streams[0]!.options.commitChanges({ changes: [remoteUpdate("remote")], checkpoint: {} });
     await vi.waitFor(() => expect(f.rows.get("1")?.title).toBe("remote"));
     expect(await f.store.getPendingEvents()).toEqual([]);
-    const deleteEvents = vi.spyOn(f.store, "deleteEvents");
     release();
     await settle();
     // Its acknowledgement of a removed event leaves the outbox empty and clean.
-    expect(deleteEvents).toHaveBeenCalledWith(["e1"], f.native);
     expect(await f.store.getPendingEvents()).toEqual([]);
     expect(f.pushed).toHaveLength(1);
     expect(f.onSyncError).not.toHaveBeenCalled();
@@ -121,11 +119,10 @@ for (const scope of ["global", "collection"] as const) {
     await f.writeLocally(localEvent("e1", "create", { id: 1, title: "local" }));
     await f.writeLocally(localEvent("e2", "update", { id: 1, title: "local again" }));
     const release = f.holdPushes();
-    f.start();
+    await f.start();
     await vi.waitFor(() => expect(f.streams).toHaveLength(1));
     // The initial push holds e1 and e2 while the pull rewrites the outbox.
     expect(f.pushed[0]!.map((event) => event.eventId)).toEqual(["e1", "e2"]);
-    const appendEvents = vi.spyOn(f.store, "appendEvents");
     f.streams[0]!.options.commitChanges({ changes: [remoteUpdate("remote")], checkpoint: {} });
     await vi.waitFor(() => expect(f.rows.get("1")).toEqual(merged));
     const pending = await f.store.getPendingEvents();
@@ -134,7 +131,6 @@ for (const scope of ["global", "collection"] as const) {
     ]);
     const mergedId = pending[0]!.id;
     expect(["e1", "e2"]).not.toContain(mergedId);
-    expect(appendEvents).toHaveBeenCalledWith(pending, f.native);
     expect(f.published.at(-1)).toEqual([{ ...remoteUpdate("remote"), data: merged }]);
     expect(f.onRemoteChangesCommitted).toHaveBeenCalledWith([
       { ...remoteUpdate("remote"), data: merged },
@@ -169,7 +165,7 @@ for (const scope of ["global", "collection"] as const) {
       f.pushed.push(events);
       throw new Error("offline");
     });
-    f.start();
+    await f.start();
     await vi.waitFor(() => expect(f.streams).toHaveLength(1));
     f.streams[0]!.options.commitChanges({
       changes: [{ type: "delete", collection: "todos", id: 1, deletedAt: 5 }],
@@ -189,13 +185,13 @@ for (const scope of ["global", "collection"] as const) {
     const f = fixture(scope, { resolveConflict: () => "local" });
     await f.writeLocally(localEvent("e1", "update", { id: 1, title: "local" }));
     f.holdPushes();
-    f.start();
+    await f.start();
     await vi.waitFor(() => expect(f.streams).toHaveLength(1));
     f.streams[0]!.options.commitChanges({
       changes: [remoteUpdate("remote"), { type: "create", collection: "todos", data: { id: 2 } }],
       checkpoint: { todos: "c1" },
     });
-    await vi.waitFor(() => expect(f.checkpoints.get("todos")).toBe("c1"));
+    await vi.waitFor(async () => expect(await f.checkpoint()).toBe("c1"));
     expect(f.rows.get("1")?.title).toBe("local");
     expect((await f.store.getPendingEvents()).map((event) => event.id)).toEqual(["e1"]);
     // Only what was applied is announced.
@@ -210,14 +206,14 @@ for (const scope of ["global", "collection"] as const) {
     const f = fixture(scope);
     await f.writeLocally(localEvent("e1", "delete"));
     f.holdPushes();
-    f.start();
+    await f.start();
     await vi.waitFor(() => expect(f.streams).toHaveLength(1));
     f.streams[0]!.options.commitChanges({ changes: [remoteUpdate("remote")], checkpoint: {} });
     await settle();
     // The local delete is not resurrected, and is still pushed.
     expect(f.rows.has("1")).toBe(false);
     expect((await f.store.getPendingEvents()).map((event) => event.id)).toEqual(["e1"]);
-    expect(f.published.at(-1)).toEqual([]);
+    expect(f.published).toEqual([]);
     expect(f.onRemoteChangesCommitted).not.toHaveBeenCalled();
     f.stop();
   });
@@ -227,7 +223,7 @@ for (const scope of ["global", "collection"] as const) {
       const f = fixture(scope, resolver ? { resolveConflict: () => resolver } : {});
       await f.writeLocally(localEvent("e1", "update", { id: 1, title: "local" }));
       const release = f.holdPushes();
-      f.start();
+      await f.start();
       await vi.waitFor(() => expect(f.streams).toHaveLength(1));
       expect(f.pushed).toHaveLength(1);
       // The provider committed the write; the pull delivers its echo before the acknowledgement.
@@ -235,7 +231,7 @@ for (const scope of ["global", "collection"] as const) {
         changes: [echo("local", 100)],
         checkpoint: { todos: "c1" },
       });
-      await vi.waitFor(() => expect(f.checkpoints.get("todos")).toBe("c1"));
+      await vi.waitFor(async () => expect(await f.checkpoint()).toBe("c1"));
       expect(f.rows.get("1")).toEqual({ id: 1, title: "local" });
       expect(f.onRemoteChangesCommitted).not.toHaveBeenCalled();
 
@@ -255,18 +251,18 @@ for (const scope of ["global", "collection"] as const) {
     const f = fixture(scope);
     await f.writeLocally(localEvent("e1", "update", { id: 1, title: "local" }));
     const release = f.holdPushes();
-    f.start();
+    await f.start();
     await vi.waitFor(() => expect(f.streams).toHaveLength(1));
     const stream = f.streams[0]!.options;
     stream.commitChanges({ changes: [remoteUpdate("older")], checkpoint: { todos: "c1" } });
-    await vi.waitFor(() => expect(f.checkpoints.get("todos")).toBe("c1"));
+    await vi.waitFor(async () => expect(await f.checkpoint()).toBe("c1"));
     expect(f.rows.get("1")?.title).toBe("local");
 
     release();
     await vi.waitFor(() => expect(f.rows.get("1")?.title).toBe("older"));
     // The push landed after it on the server, so its echo follows and is applied as usual.
     stream.commitChanges({ changes: [echo("local", 100)], checkpoint: { todos: "c2" } });
-    await vi.waitFor(() => expect(f.checkpoints.get("todos")).toBe("c2"));
+    await vi.waitFor(async () => expect(await f.checkpoint()).toBe("c2"));
     expect(f.rows.get("1")).toEqual({ id: 1, title: "local", updatedAt: 100 });
     expect(f.onRemoteChangesCommitted.mock.calls).toEqual([
       [[remoteUpdate("older")]],
@@ -279,12 +275,12 @@ for (const scope of ["global", "collection"] as const) {
     const f = fixture(scope);
     await f.writeLocally(localEvent("e1", "update", { id: 1, title: "local" }));
     const release = f.holdPushes();
-    f.start();
+    await f.start();
     await vi.waitFor(() => expect(f.streams).toHaveLength(1));
     const stream = f.streams[0]!.options;
     stream.commitChanges({ changes: [remoteUpdate("older")], checkpoint: { todos: "c1" } });
     stream.commitChanges({ changes: [echo("local", 100)], checkpoint: { todos: "c2" } });
-    await vi.waitFor(() => expect(f.checkpoints.get("todos")).toBe("c2"));
+    await vi.waitFor(async () => expect(await f.checkpoint()).toBe("c2"));
     expect(f.rows.get("1")?.title).toBe("local");
     // The later skipped event replaced the earlier one.
     expect(await f.store.getSkippedRemoteEvents()).toEqual([
@@ -314,7 +310,7 @@ for (const scope of ["global", "collection"] as const) {
         if (event.eventId === "e1") firstAcked = true;
       }
     });
-    f.start();
+    await f.start();
     await vi.waitFor(() => expect(f.streams).toHaveLength(1));
     await vi.waitFor(() => expect(firstAcked).toBe(true));
     f.streams[0]!.options.commitChanges({ changes: [echo("first", 100)], checkpoint: {} });
@@ -341,12 +337,12 @@ for (const scope of ["global", "collection"] as const) {
       const f = fixture(scope, { resolveConflict });
       await f.writeLocally(localEvent("e1", "update", { id: 1, title: "local" }));
       const release = f.holdPushes();
-      f.start();
+      await f.start();
       await vi.waitFor(() => expect(f.streams).toHaveLength(1));
       const stream = f.streams[0]!.options;
       stream.commitChanges({ changes: [remoteUpdate("first")], checkpoint: { todos: "c1" } });
       stream.commitChanges({ changes: [remoteUpdate("second")], checkpoint: { todos: "c2" } });
-      await vi.waitFor(() => expect(f.checkpoints.get("todos")).toBe("c2"));
+      await vi.waitFor(async () => expect(await f.checkpoint()).toBe("c2"));
       const expected = decision === "remote" ? { id: 1, title: "second" } : merged;
       expect(f.rows.get("1")).toEqual(expected);
       // Forgotten in the pull transaction that decided it.
@@ -366,11 +362,11 @@ for (const scope of ["global", "collection"] as const) {
     const f = fixture(scope);
     await f.writeLocally(localEvent("e1", "update", { id: 1, title: "local" }));
     const release = f.holdPushes();
-    f.start();
+    await f.start();
     await vi.waitFor(() => expect(f.streams).toHaveLength(1));
     const stream = f.streams[0]!.options;
     stream.commitChanges({ changes: [remoteUpdate("first")], checkpoint: { todos: "c1" } });
-    await vi.waitFor(() => expect(f.checkpoints.get("todos")).toBe("c1"));
+    await vi.waitFor(async () => expect(await f.checkpoint()).toBe("c1"));
     // The pending write leaves the outbox without an acknowledgement of this handler.
     await f.store.deleteEvents(["e1"]);
     expect(await f.store.getSkippedRemoteEvents()).toEqual([
@@ -391,13 +387,13 @@ for (const scope of ["global", "collection"] as const) {
     const f = fixture(scope);
     await f.writeLocally(localEvent("e1", "update", { id: 1, title: "local" }));
     const release = f.holdPushes();
-    f.start();
+    await f.start();
     await vi.waitFor(() => expect(f.streams).toHaveLength(1));
     f.streams[0]!.options.commitChanges({
       changes: [echo("local", 100)],
       checkpoint: { todos: "c1" },
     });
-    await vi.waitFor(() => expect(f.checkpoints.get("todos")).toBe("c1"));
+    await vi.waitFor(async () => expect(await f.checkpoint()).toBe("c1"));
 
     const failure = new Error("acknowledgement failed");
     f.db.transaction.mockRejectedValueOnce(failure);

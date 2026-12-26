@@ -1,0 +1,54 @@
+{
+  "name": "resolver-remote-discards-pending-writes",
+  "description": "A resolver answering remote applies the remote change and drops the record's pending writes.",
+  "adr": [12],
+  "given": {
+    "rows": {
+      "1": {
+        "id": 1,
+        "title": "a"
+      }
+    }
+  },
+  "resolver": "remote",
+  "steps": [
+    "start",
+    {
+      "write": {
+        "id": "e1",
+        "type": "update",
+        "recordId": "1",
+        "data": {
+          "title": "local"
+        }
+      }
+    },
+    {
+      "pull": {
+        "changes": [
+          {
+            "type": "update",
+            "data": {
+              "id": 1,
+              "title": "remote"
+            }
+          }
+        ],
+        "checkpoint": "c1"
+      }
+    },
+    "sync",
+    {
+      "expect": {
+        "rows": {
+          "1": {
+            "id": 1,
+            "title": "remote"
+          }
+        },
+        "pending": [],
+        "accepted": []
+      }
+    }
+  ]
+}

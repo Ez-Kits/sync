@@ -2,7 +2,6 @@ import {
   primaryFields,
   primaryKeyEntries,
   primaryKeyOf,
-  type AtomicLocalChangeStore,
   type CollectionConfigMap,
   type CollectionNames,
   type ConfigForName,
@@ -59,11 +58,6 @@ export interface DrizzleProxyDriver<TDatabase, TRelations extends AnyRelations> 
    * transactions. Called once per transaction, so it must stay cheap.
    */
   createDatabase(executor: DBExecutor, relations: TRelations): TDatabase;
-  /**
-   * The outbox store, in the dialect's predefined local-change tables. Its `initialize`
-   * creates those tables through `dbStorage`, so applications never migrate them.
-   */
-  createLocalChangeStore(db: TDatabase, dbStorage: DBStorage): AtomicLocalChangeStore;
 }
 
 /** Minimal drizzle database surface used by CRUD helpers across dialects. */
@@ -225,7 +219,7 @@ export function createDrizzleProxyDBAdapter<
   const inTransaction = <T>(fn: (context: DBAdapterTransactionContext<C>) => Promise<T>) =>
     dbStorage.transaction((tx) => {
       const txDb = drizzleFor(tx);
-      return fn({ operations: operationsFor(txDb), native: txDb });
+      return fn({ operations: operationsFor(txDb), native: txDb, sql: tx });
     });
 
   return {
@@ -234,7 +228,6 @@ export function createDrizzleProxyDBAdapter<
     queryBuilder: db,
     querySchema: schema,
     dbStorage,
-    localChangeStore: driver.createLocalChangeStore(db, dbStorage),
     ...operationsFor(db),
     transaction<T>(
       fn: (tx: DBAdapterOperations<C>, context: DBAdapterTransactionContext<C>) => Promise<T>,

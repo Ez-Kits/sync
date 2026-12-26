@@ -9,7 +9,6 @@ import {
 import { CollectionRuntime } from "../src/collection/runtime";
 import { LeaderChangedError } from "../src/db-storage";
 import { SyncClientImpl } from "../src/sync-client/sync-client";
-import { createTestLocalChangeStore } from "./helpers/local-change-store";
 import {
   atomicMemoryStore,
   clientConfig,
@@ -29,8 +28,8 @@ afterEach(() => {
 });
 
 test("collection runtime persists the outbox before publishing, and delegates reads", async () => {
-  const db = makeDb();
   const store = atomicMemoryStore();
+  const db = makeDb(undefined, store);
   const bus = new ChangeBus<any>();
   const listener = vi.fn();
   bus.subscribe(listener, { stream: "local" });
@@ -70,7 +69,7 @@ test("collection runtime commits database mutation before persisting local chang
     });
     order.push("db-commit");
   });
-  const backingStore = createTestLocalChangeStore();
+  const backingStore = atomicMemoryStore();
   const store = {
     ...backingStore,
     atomicLocalMutationCapability: "atomic" as const,
@@ -112,8 +111,8 @@ test("local mutations never fall back to sequential writes", async () => {
 });
 
 test("retried mutations are recognised by their applied event, even once acknowledged", async () => {
-  const db = makeDb();
   const store = atomicMemoryStore();
+  const db = makeDb(undefined, store);
   const base = { collection: "todos", recordId: "1", createdAt: 1, id: "1" };
   const mutations: LocalMutation[] = [
     { ...base, type: "create", eventId: "e1", data: { id: "1" } },
@@ -130,16 +129,14 @@ test("retried mutations are recognised by their applied event, even once acknowl
   }
 });
 
-test("sync clients reject adapters without a DB storage or an atomic local-change store", () => {
+test("sync clients reject adapters without a DB storage", () => {
   const reject = (dbAdapter: unknown) =>
     expect(() => new SyncClientImpl(clientConfig(dbAdapter), new ChangeBus<any>())).toThrow(
-      "Sync clients require a database adapter with a DB storage and an atomic local-change store",
+      "Sync clients require a database adapter with a DB storage.",
     );
   reject(undefined);
   reject({ ...makeDb(), commitLocalMutation: undefined });
   reject({ ...makeDb(), dbStorage: {} });
-  reject(makeDb(undefined, createTestLocalChangeStore()));
-  reject(makeDb(undefined, { ...atomicMemoryStore(), initialize: undefined }));
 });
 
 test("storage failures surface as sync errors", async () => {
@@ -293,16 +290,22 @@ test("a retried update or delete never overwrites a newer write made after its p
 
 test("the local-change store is initialized before anything touches the database", async () => {
   let finish!: () => void;
-  const store = atomicMemoryStore();
-  store.initialize.mockImplementation(() => new Promise<void>((resolve) => (finish = resolve)));
-  const db = makeDb(undefined, store);
+  const opened = new Promise<void>((resolve) => (finish = resolve));
+  const storage = fakeDBStorage();
+  const transaction = storage.transaction.getMockImplementation()!;
+  // The first transaction creates the store's tables.
+  storage.transaction.mockImplementationOnce(async (fn) => {
+    await opened;
+    return transaction(fn);
+  });
+  const db = makeDb(undefined, undefined, storage);
   const client = new SyncClientImpl(clientConfig(db), new ChangeBus<any>());
   const onData = vi.fn();
   client.liveQuery({ query: async () => "rows", onData } as never);
   const insert = client.collections.todos.insert({ id: "1" } as never);
   (db.dbStorage as any).setRole("follower");
   await tick();
-  expect(store.initialize).toHaveBeenCalledOnce();
+  expect(storage.transaction).toHaveBeenCalledOnce();
   expect(db.commitLocalMutation).not.toHaveBeenCalled();
   expect(onData).not.toHaveBeenCalled();
   expect(client.role).toBe("follower");
@@ -317,11 +320,13 @@ test("the local-change store is initialized before anything touches the database
 });
 
 test("a failing local-change store initialization surfaces as a sync error", async () => {
-  const store = atomicMemoryStore();
-  store.initialize.mockRejectedValue(new Error("no tables"));
+  const storage = fakeDBStorage();
+  storage.transaction.mockRejectedValueOnce(new Error("no tables"));
   const statuses: Array<{ status: string; error?: unknown }> = [];
   const client = new SyncClientImpl(
-    clientConfig(makeDb(undefined, store), { onSyncStatus: (e: any) => statuses.push(e) }),
+    clientConfig(makeDb(undefined, undefined, storage), {
+      onSyncStatus: (e: any) => statuses.push(e),
+    }),
     new ChangeBus<any>(),
   );
   await expect(client.collections.todos.insert({ id: "1" } as never)).rejects.toThrow("no tables");
@@ -330,8 +335,8 @@ test("a failing local-change store initialization surfaces as a sync error", asy
 });
 
 test("collection runtime rejects primary key values that are not a string or number", async () => {
-  const db = makeDb();
   const store = atomicMemoryStore();
+  const db = makeDb(undefined, store);
   const runtime = new CollectionRuntime(
     config as never,
     runtimeStorage(db, store),
@@ -406,4 +411,37 @@ test("a collection cannot be synced by both its own and the client-level adapter
         new ChangeBus<any>(),
       ),
   ).toThrow('Collection "todos" has its own syncAdapter and is also synced');
+});
+
+test("the adapter opens after the store's tables exist, before anything touches the database", async () => {
+  const db = makeDb();
+  const order: string[] = [];
+  db.dbStorage.transaction.mockImplementationOnce(async (fn: any) => {
+    order.push("store");
+    return db.localChangeStore.database.transaction(fn);
+  });
+  let opened!: () => void;
+  db.initialize = vi.fn(async () => {
+    order.push("adapter");
+    await new Promise<void>((resolve) => (opened = resolve));
+  });
+  const client = new SyncClientImpl(clientConfig(db), new ChangeBus<any>());
+  const insert = client.collections.todos.insert({ id: "1" } as never);
+  await tick();
+  expect(order).toEqual(["store", "adapter"]);
+  expect(db.commitLocalMutation).not.toHaveBeenCalled();
+  opened();
+  await insert;
+  expect(db.initialize).toHaveBeenCalledOnce();
+  await client.dispose();
+
+  const failing = makeDb();
+  failing.initialize = vi.fn(async () => {
+    throw new Error("data source failed");
+  });
+  const broken = new SyncClientImpl(clientConfig(failing), new ChangeBus<any>());
+  await expect(broken.collections.todos.insert({ id: "1" } as never)).rejects.toThrow(
+    "data source failed",
+  );
+  await broken.dispose();
 });

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>EzSync: conflict resolution</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Resolving conflicts</h1>
+      <p class="hint">
+        This is device <strong id="device"></strong>. Open
+        <a href="?device=a" target="_blank">device a</a> and
+        <a href="?device=b" target="_blank">device b</a> side by side. To make a conflict: take both
+        offline, change the same todo on each, then bring one online and then the other.
+      </p>
+      <p class="status">
+        <label>
+          Policy on this device
+          <select id="policy">
+            <option value="lastWriteWins">Last write wins</option>
+            <option value="mergeFields">Merge fields</option>
+            <option value="localWins">Local wins</option>
+            <option value="remoteWins">Remote wins</option>
+          </select>
+        </label>
+      </p>
+      <p class="status">
+        <button id="toggle-sync" type="button">Go offline</button>
+        <span id="pending"></span>
+      </p>
+      <form id="new-todo">
+        <input name="title" aria-label="New todo" placeholder="What needs doing?" required />
+        <button>Add</button>
+      </form>
+      <nav id="filters">
+        <button data-filter="all" aria-pressed="true">All</button>
+        <button data-filter="active">Active</button>
+        <button data-filter="done">Done</button>
+      </nav>
+      <ul id="todos"></ul>
+      <h2>Conflicts on this device</h2>
+      <ol id="conflicts"></ol>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

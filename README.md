@@ -57,7 +57,7 @@ A typical app installs the core, one DB adapter, one storage engine and one sync
 
 - [Documentation](docs/README.md): installation, a step-by-step quick start, guides, the API reference of every package, and how to write your own DB storage, DB adapter or sync adapter.
 - [Architecture decisions](https://github.com/Ez-Kits/sync/blob/main/architecture.md): why EzSync works the way it does, and its guarantees and trade-offs.
-- [Examples](https://github.com/Ez-Kits/sync/tree/main/examples): todo apps with React, Drizzle or TypeORM, and Firestore.
+- [Examples](https://github.com/Ez-Kits/sync/tree/main/examples): one small app per package, plus complete todo apps with React and Firestore.
 
 ## Status
 
@@ -68,11 +68,13 @@ EzSync is approaching a stable API but is not there yet; expect breaking changes
 This repository uses [Vite+](https://viteplus.dev) (`vp`) with pnpm workspaces.
 
 ```bash
-vp install         # install dependencies
+vp install         # dependencies, Rust tools, the WASM core and every package
 vp check           # format, lint and type check
 vp test            # run the tests
 vp run build -r    # build every package
 ```
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before you open a pull request. The [development flow](docs/contributing/development-flow.md) covers setup, the Rust toolchain and the checks; the [release flow](docs/contributing/release-flow.md) covers how merged changes ship.
 
 ## License
 

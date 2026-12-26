@@ -1,0 +1,9 @@
+{
+  "rules": {
+    "todos": {
+      ".read": true,
+      ".write": true,
+      ".indexOn": ["updatedAt"]
+    }
+  }
+}

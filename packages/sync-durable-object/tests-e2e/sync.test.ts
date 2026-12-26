@@ -1,10 +1,14 @@
 import { env } from "cloudflare:workers";
 import { runInDurableObject } from "cloudflare:test";
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
-import { device, httpPush, serverChanges, uniqueUser, type Mode } from "./helpers.ts";
+import { device, httpPush, memoryDb, serverChanges, uniqueUser, type Mode } from "./helpers.ts";
 import { token } from "./worker.ts";
 
 const WAIT = { timeout: 10_000, interval: 20 };
+// The device database is a Durable Object too, so each statement is an RPC: a 1,100-row
+// pull takes several seconds, more on a busy CI runner.
+const LONG = 45_000;
+const LONG_WAIT = { timeout: LONG, interval: 20 };
 const devices: ReturnType<typeof device>[] = [];
 
 function start(options: Parameters<typeof device>[0]) {
@@ -18,8 +22,15 @@ afterEach(async () => {
   for (const d of devices.splice(0)) await d.client.dispose({ ifPendingWrites: "discard" });
 });
 
-const revision = (d: ReturnType<typeof device>, collection: string, recordId: string) =>
-  d.db.localChangeStore.getRevision({ collection, recordId }) as Promise<number | undefined>;
+/** The revision the device's client last saw of a record. */
+const revision = async (d: ReturnType<typeof device>, collection: string, recordId: string) => {
+  const { rows } = await d.db.dbStorage.exec({
+    sql: 'SELECT rev FROM ez_sync_revisions WHERE collection = ? AND "recordId" = ?',
+    params: [collection, recordId],
+    method: "all",
+  });
+  return (rows[0] as [number] | undefined)?.[0];
+};
 
 const caughtUp = (d: ReturnType<typeof device>) => d.caughtUp();
 const ids = (changes: { id: string }[]) => changes.map(({ id }) => id).sort();
@@ -177,38 +188,47 @@ describe.each<Mode>(["socket", "http"])("over %s", (mode) => {
     ]);
   });
 
-  test("a pull pages with hasMore, catches up, and a restarted client resumes from its checkpoints", async () => {
-    const user = uniqueUser();
-    const rows = Array.from({ length: 1_100 }, (_, i) => ({
-      collection: "todos",
-      id: `p${i}`,
-      data: { id: `p${i}`, title: `row ${i}` },
-      rev: 1,
-    }));
-    await runInDurableObject(env.E2E_SYNC.getByName(user), (instance) => instance.importRows(rows));
+  test(
+    "a pull pages with hasMore, catches up, and a restarted client resumes from its checkpoints",
+    async () => {
+      const user = uniqueUser();
+      const rows = Array.from({ length: 1_100 }, (_, i) => ({
+        collection: "todos",
+        id: `p${i}`,
+        data: { id: `p${i}`, title: `row ${i}` },
+        rev: 1,
+      }));
+      await runInDurableObject(env.E2E_SYNC.getByName(user), (instance) =>
+        instance.importRows(rows),
+      );
 
-    const a = start({ user, mode });
-    await caughtUp(a);
-    await vi.waitFor(() => expect(Object.keys(a.rows("todos"))).toHaveLength(1_100), WAIT);
-    const pages = a.sockets.pages.map((m) => [m.changes.length, m.hasMore]);
-    // Polling keeps pulling empty pages after the three.
-    expect(pages.slice(0, 3)).toEqual([
-      [500, true],
-      [500, true],
-      [100, false],
-    ]);
-    expect(pages.slice(3).every(([length]) => length === 0)).toBe(true);
-    if (mode === "socket") expect(a.sockets.received.at(-1)).toEqual({ type: "caught-up" });
-    await vi.waitFor(async () => expect(await a.client.getCheckpoint("todos")).toBe(1_100), WAIT);
+      const a = start({ user, mode });
+      await a.caughtUp(LONG);
+      await vi.waitFor(() => expect(Object.keys(a.rows("todos"))).toHaveLength(1_100), LONG_WAIT);
+      const pages = a.sockets.pages.map((m) => [m.changes.length, m.hasMore]);
+      // Polling keeps pulling empty pages after the three.
+      expect(pages.slice(0, 3)).toEqual([
+        [500, true],
+        [500, true],
+        [100, false],
+      ]);
+      expect(pages.slice(3).every(([length]) => length === 0)).toBe(true);
+      if (mode === "socket") expect(a.sockets.received.at(-1)).toEqual({ type: "caught-up" });
+      await vi.waitFor(
+        async () => expect(await a.client.getCheckpoint("todos")).toBe(1_100),
+        LONG_WAIT,
+      );
 
-    await a.client.dispose();
-    devices.splice(devices.indexOf(a), 1);
-    const restarted = start({ user, mode, db: a.db });
-    await caughtUp(restarted);
-    expect(restarted.sockets.pulls[0]).toMatchObject({ todos: 1_100 });
-    expect(restarted.sockets.pages[0]).toMatchObject({ changes: [], hasMore: false });
-    expect(restarted.sockets.pages.every((page) => page.changes.length === 0)).toBe(true);
-  });
+      await a.client.dispose();
+      devices.splice(devices.indexOf(a), 1);
+      const restarted = start({ user, mode, db: a.db });
+      await restarted.caughtUp(LONG);
+      expect(restarted.sockets.pulls[0]).toMatchObject({ todos: 1_100 });
+      expect(restarted.sockets.pages[0]).toMatchObject({ changes: [], hasMore: false });
+      expect(restarted.sockets.pages.every((page) => page.changes.length === 0)).toBe(true);
+    },
+    3 * LONG,
+  );
 
   test("delete tombstones reach the other client for text, number and composite keys", async () => {
     const user = uniqueUser();
@@ -262,7 +282,7 @@ describe.each<Mode>(["socket", "http"])("over %s", (mode) => {
     const accepted = pushes.filter((push) => push.reply.ok).flatMap((push) => push.events);
     expect(ids(accepted)).toEqual(all.filter((id) => id !== "b321"));
     expect(pushes.length).toBeLessThan(2 * Math.log2(500) + 2);
-  });
+  }, 30_000);
 
   test("a parent delete cascades: the other client gets its children's tombstones, a new one pulls cleanly", async () => {
     const user = uniqueUser();
@@ -467,8 +487,8 @@ test("the clientId lives with the database: a reload and the next tab reuse it, 
   expect(clientIdOf(tab)).toBe(first);
   tab.client.stopSync();
 
-  // A reload: a new store object over the same stored outbox and checkpoints.
-  const reloaded = start({ user, store: { ...a.db.localChangeStore } });
+  // A reload: a new adapter and client over the same database.
+  const reloaded = start({ user, db: memoryDb(a.db.dbStorage) });
   await reloaded.client.collections.todos.insert({ id: "t3", title: "three" });
   await reloaded.client.waitForPushed({ timeoutMs: 10_000 });
   expect(clientIdOf(reloaded)).toBe(first);

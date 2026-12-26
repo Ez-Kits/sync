@@ -21,7 +21,6 @@ import {
 - [Errors](#errors)
 - [Collections](#collections): `CollectionConfig` and type helpers
 - [DB adapter contract](#db-adapter-contract): `BaseDBAdapter`, `DBAdapterOperations`
-- [Local-change store contract](#local-change-store-contract): `ILocalChangeStore`, `AtomicLocalChangeStore`
 - [Sync adapter contract](#sync-adapter-contract): `SyncAdapter`, `PullOptions`, `PushOptions`, `ConflictResolution`, ...
 - [Change events](#change-events): `ChangeBusEvent` and related types
 - [Low-level exports](#low-level-exports)
@@ -38,16 +37,16 @@ function createSyncClient<C, DB, TCheckpoint>(
 ): SyncClient<C, DB, TCheckpoint>;
 ```
 
-Creates the client your app talks to. It starts initializing right away: it waits for `dbAdapter.dbStorage.ready`, then runs `dbAdapter.localChangeStore.initialize()` (which creates EzSync's tables). Every read, write, live query and sync waits for that.
+Creates the client your app talks to. It starts initializing right away: it waits for `dbAdapter.dbStorage.ready`, creates EzSync's `ez_sync_*` tables (the outbox and the sync state) in that storage, then runs `dbAdapter.initialize?.()`. Every read, write, live query and sync waits for that.
 
-Throws synchronously when `dbAdapter` is not a complete DB adapter (it needs `dbStorage`, `commitLocalMutation` and an atomic `localChangeStore`), or when `syncAdapter.collections` lists a collection that has its own adapter.
+Throws synchronously when `dbAdapter` is not a complete DB adapter (it needs `dbStorage` and `commitLocalMutation`), or when `syncAdapter.collections` lists a collection that has its own adapter.
 
 ### `SyncClientConfig`
 
 | Option                 | Type                                 | Required | Description                                                                                                                                                                      |
 | ---------------------- | ------------------------------------ | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `collections`          | `CollectionConfigMap` (an array)     | yes      | The collections. Must be the same ones passed to the DB adapter.                                                                                                                 |
-| `dbAdapter`            | `BaseDBAdapter`                      | yes      | The DB adapter; the client uses its `dbStorage` and `localChangeStore`.                                                                                                          |
+| `dbAdapter`            | `BaseDBAdapter`                      | yes      | The DB adapter. The client keeps its outbox in the same `dbStorage`.                                                                                                             |
 | `syncAdapter`          | `SyncAdapter`                        | no       | The backend for the collections it lists in `collections` (all of them when it lists none), except those with their own adapter. Writes no adapter syncs never enter the outbox. |
 | `checkpointSerializer` | `CheckpointSerializer`               | no       | How pull checkpoints are stored as strings. Default: the serializer of the adapter that syncs the collection, else JSON.                                                         |
 | `resolveConflict`      | `ConflictResolution`                 | no       | Decides conflicts (a remote change for a record with unpushed local writes). Default: local wins. See [Conflict resolution](../guides/conflict-resolution.md).                   |
@@ -347,14 +346,16 @@ interface DBAdapterOperations<C> {
 
 interface DBAdapterTransactionContext<C> {
   operations: DBAdapterOperations<C>; // CRUD inside the transaction
-  native: unknown; // the adapter's own transaction handle, passed to the local-change store
+  native: unknown; // the adapter's own transaction handle
+  sql: DBExecutor; // raw SQL in the same transaction; the client writes its outbox through it
 }
 
 interface BaseDBAdapter<C, TQueryBuilder, TQuerySchema> extends DBAdapterOperations<C> {
   queryBuilder: TQueryBuilder; // passed to live queries
   querySchema: TQuerySchema; // passed to live queries
   readonly dbStorage: DBStorage;
-  readonly localChangeStore: AtomicLocalChangeStore;
+  initialize?(): Promise<void>; // called once the storage is ready and EzSync's tables exist
+  close?(): Promise<void>; // called by dispose(), before the storage closes
   transaction<T>(
     fn: (tx: DBAdapterOperations<C>, context: DBAdapterTransactionContext<C>) => Promise<T>,
   ): Promise<T>;
@@ -366,44 +367,6 @@ interface BaseDBAdapter<C, TQueryBuilder, TQuerySchema> extends DBAdapterOperati
 ```
 
 `LocalMutationTransactionContext<C>` is an alias of `DBAdapterTransactionContext<C>`.
-
----
-
-## Local-change store contract
-
-The outbox and the sync state stored next to the rows. Every method takes an optional `transactionContext`: the `native` handle of an open adapter transaction. With it, the call runs in that transaction.
-
-```ts
-interface ILocalChangeStore<TTx = unknown> {
-  initialize(): Promise<void>; // create the store's tables; idempotent, safe to run concurrently
-  appendEvents(events: StoredChangeBusEvent[], tx?): Promise<void>; // also records each id as applied
-  hasAppliedEvent(eventId: string, tx?): Promise<boolean>;
-  getPendingEvents(scope?: LocalChangeScope, tx?): Promise<StoredChangeBusEvent[]>; // in commit order
-  getPendingEventKeys?(tx?): Promise<PendingEventKey[]>; // optional: ids and collections only, for getPendingWrites
-  deleteEvents(ids: string[], tx?): Promise<void>;
-  getCheckpoint(collection: string, tx?): Promise<string | undefined>;
-  saveCheckpoint(collection: string, value: string | undefined, tx?): Promise<void>; // undefined removes
-  getSkippedRemoteEvents(scope?: LocalChangeScope, tx?): Promise<SkippedRemoteEvent[]>;
-  upsertSkippedRemoteEvent(entry: SkippedRemoteEvent, tx?): Promise<void>;
-  removeSkippedRemoteEvents(keys: RecordKey[], tx?): Promise<void>;
-  getRevision(key: RecordKey, tx?): Promise<number | undefined>; // last seen revision; outlives a local delete
-  upsertRevision(entry: RecordRevision, tx?): Promise<void>;
-  removeRevisions(collection: string, tx?): Promise<void>; // except records with pending events; a full re-pull applies the rest again
-}
-
-interface AtomicLocalChangeStore<TTx = unknown> extends ILocalChangeStore<TTx> {
-  readonly atomicLocalMutationCapability: "atomic";
-}
-```
-
-| Type                         | Shape                                                                                                                                                   |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `StoredChangeBusEvent`       | `{ id: string; type: "create" \| "update" \| "delete"; collection: string; data: unknown /* null for deletes */; recordId: string; createdAt: number }` |
-| `PendingEventKey`            | `{ id: string; collection: string }`                                                                                                                    |
-| `RecordKey`                  | `{ collection: string; recordId: string }`                                                                                                              |
-| `SkippedRemoteEvent`         | `{ collection: string; recordId: string; event: unknown /* JSON */ }`                                                                                   |
-| `LocalChangeScope`           | `string` (a collection) or `RecordKey` (one record)                                                                                                     |
-| `APPLIED_EVENT_RETENTION_MS` | `86_400_000` (24 h): how long applied-event ids are kept.                                                                                               |
 
 ---
 
@@ -441,7 +404,7 @@ interface PushOptions<C, N> {
 
 - `clientId` is created on the first push and kept in the local change store's checkpoints under `ez_sync:client_id`, so no collection may use that name.
 - `pull` opens a stream of remote changes starting at `checkpoint`. It returns a cleanup function that stops every listener.
-- Batches of more than `PULL_COMMIT_CHUNK_SIZE` (200) changes commit in chunks, each in its own transaction, yielding to the event loop between them; only the last saves the checkpoint.
+- Batches of more than 200 changes commit in chunks, each in its own transaction, yielding to the event loop between them; only the last saves the checkpoint.
 - `onCaughtUp`, `onPreviewed` and `onCount` take effect once the batches delivered before them have committed. An adapter that can't tell when it is caught up calls `onCaughtUp` after its first batch; one that never calls it never reports `caughtUp`.
 - `push` resolves only once the backend durably accepted the events, and calls (and awaits) `commitChanges` for the accepted ones. Throw a `PushRejectedError` for a refusal that resending would meet again; throw anything else to retry.
 - `revisionedCollections?: readonly N[]` on the adapter opts collections in to [revisions](../guides/conflict-resolution.md#exact-conflicts-with-revisions). Core sets `rev` on each pushed event of these; the adapter writes it, passes it back in `commitChanges`, and sets `rev` on pulled events. A push refused because another device wrote first throws a `PushConflictError`. A pulled event without `rev` is handled as on any other collection.
@@ -484,12 +447,10 @@ type ChangeBusEvent<C, N> =
 
 These are exported for adapter authors and tests. Applications do not need them.
 
-| Export                                                                                                                                                                                                                                                         | Description                                                                                                                        |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `ChangeBus`                                                                                                                                                                                                                                                    | The in-memory event bus the client uses (`publishLocal`, `publishRemote`, `publishLocalBatch`, `publishRemoteBatch`, `subscribe`). |
-| `CollectionRuntime`, `CollectionRuntimeStorage`, `TransactionCollection`                                                                                                                                                                                       | The implementations behind `client.collections.<name>` and `tx.collections.<name>`.                                                |
-| `LocalMutation`, `CommittedLocalMutation`, `LocalMutationWriter`, `LocalMutationOutcome`, `MutationSink`, `executeLocalMutations`, `executeLocalMutation`, `isLocalMutationCommitted`, `createLocalMutationSink`, `toStoredChangeBusEvent`, `toChangeBusEvent` | How local writes become one row + outbox commit. An `upsert` mutation is applied as a `create` or an `update`.                     |
-| `deepEqual`                                                                                                                                                                                                                                                    | The default `isEqual` of `liveQuery`, for building your own on top of it.                                                          |
-| `SyncClientImpl`                                                                                                                                                                                                                                               | The class behind `createSyncClient`.                                                                                               |
-| `SyncHandler`, `BaseSyncHandler`, `GlobalSyncHandler`, `CollectionSyncHandler`                                                                                                                                                                                 | The pull/push engine run by the leader.                                                                                            |
-| `SyncClient`, `SubscribeFn`, `LiveQueryFn`                                                                                                                                                                                                                     | Types of the client and its methods.                                                                                               |
+| Export                                                                   | Description                                                                                                                        |
+| ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `ChangeBus`                                                              | The in-memory event bus the client uses (`publishLocal`, `publishRemote`, `publishLocalBatch`, `publishRemoteBatch`, `subscribe`). |
+| `CollectionRuntime`, `CollectionRuntimeStorage`, `TransactionCollection` | The implementations behind `client.collections.<name>` and `tx.collections.<name>`.                                                |
+| `deepEqual`                                                              | The default `isEqual` of `liveQuery`, for building your own on top of it.                                                          |
+| `SyncClientImpl`                                                         | The class behind `createSyncClient`.                                                                                               |
+| `SyncClient`, `SubscribeFn`, `LiveQueryFn`                               | Types of the client and its methods.                                                                                               |

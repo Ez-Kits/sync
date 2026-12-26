@@ -1,0 +1,44 @@
+{
+  "name": "pull-applies-changes-and-checkpoint",
+  "description": "A pulled batch to records without local writes is applied with its checkpoint.",
+  "adr": [11],
+  "steps": [
+    "start",
+    {
+      "pull": {
+        "changes": [
+          {
+            "type": "create",
+            "data": {
+              "id": 1,
+              "title": "r1"
+            }
+          },
+          {
+            "type": "create",
+            "data": {
+              "id": 2,
+              "title": "r2"
+            }
+          }
+        ],
+        "checkpoint": "c1"
+      }
+    },
+    {
+      "expect": {
+        "rows": {
+          "1": {
+            "id": 1,
+            "title": "r1"
+          },
+          "2": {
+            "id": 2,
+            "title": "r2"
+          }
+        },
+        "checkpoint": "c1"
+      }
+    }
+  ]
+}

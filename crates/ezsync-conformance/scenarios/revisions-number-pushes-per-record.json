@@ -1,0 +1,65 @@
+{
+  "name": "revisions-number-pushes-per-record",
+  "description": "Pushed events are numbered per record from the stored revision, and the acknowledgement stores the last one.",
+  "adr": [20],
+  "revisioned": true,
+  "given": {
+    "rows": {
+      "1": {
+        "id": 1,
+        "title": "x"
+      }
+    },
+    "revisions": {
+      "1": 4
+    }
+  },
+  "steps": [
+    {
+      "write": {
+        "id": "e1",
+        "type": "update",
+        "recordId": "1",
+        "data": {
+          "title": "a"
+        }
+      }
+    },
+    {
+      "write": {
+        "id": "e2",
+        "type": "update",
+        "recordId": "1",
+        "data": {
+          "title": "b"
+        }
+      }
+    },
+    {
+      "write": {
+        "id": "e3",
+        "type": "create",
+        "recordId": "2",
+        "data": {
+          "title": "c"
+        }
+      }
+    },
+    "start",
+    {
+      "expect": {
+        "accepted": ["e1", "e2", "e3"],
+        "acceptedRevs": {
+          "e1": 5,
+          "e2": 6,
+          "e3": 1
+        },
+        "revisions": {
+          "1": 6,
+          "2": 1
+        },
+        "pending": []
+      }
+    }
+  ]
+}

@@ -68,12 +68,12 @@ For storages with `dialect: "postgres"` (PGlite). Uses `drizzle-orm/pg-proxy`. D
 
 `DrizzleDBAdapter` implements [`BaseDBAdapter`](client-core.md#db-adapter-contract), plus:
 
-| Member                                                                                                                | Description                                                                                                        |
-| --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `db`                                                                                                                  | The Drizzle database (`SqliteRemoteDatabase` / `PgRemoteDatabase`). Same as `queryBuilder`. Use it for **reads**.  |
-| `schema`                                                                                                              | `{ [collectionName]: table }`. Same as `querySchema`.                                                              |
-| `transaction(fn)`                                                                                                     | Run `fn(tx, context)` in one storage transaction. `context.native` is a Drizzle database bound to the transaction. |
-| `dbStorage`, `localChangeStore`, `insert`, `update`, `delete`, `get`, `getOptional`, `getMany`, `commitLocalMutation` | See [the contract](client-core.md#db-adapter-contract).                                                            |
+| Member                                                                                            | Description                                                                                                                                          |
+| ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `db`                                                                                              | The Drizzle database (`SqliteRemoteDatabase` / `PgRemoteDatabase`). Same as `queryBuilder`. Use it for **reads**.                                    |
+| `schema`                                                                                          | `{ [collectionName]: table }`. Same as `querySchema`.                                                                                                |
+| `transaction(fn)`                                                                                 | Run `fn(tx, context)` in one storage transaction. `context.native` is a Drizzle database bound to the transaction; `context.sql` runs raw SQL in it. |
+| `dbStorage`, `insert`, `update`, `delete`, `get`, `getOptional`, `getMany`, `commitLocalMutation` | See [the contract](client-core.md#db-adapter-contract).                                                                                              |
 
 Rules:
 
@@ -112,14 +112,7 @@ The schema passed to `defineRelations` may also contain tables that are not coll
 
 ## Outbox tables
 
-The adapter creates and upgrades its own tables on `initialize()`. You never migrate them.
-
-| Export                    | Entry point | Description                                              |
-| ------------------------- | ----------- | -------------------------------------------------------- |
-| `sqliteLocalChangeTables` | `/sqlite`   | Drizzle definitions of the `ez_sync_*` tables on SQLite. |
-| `pgLocalChangeTables`     | `/pg`       | The same on Postgres.                                    |
-
-You may read them for debugging (for example, counting pending events: `db.select().from(sqliteLocalChangeTables.events)`), but never write to them.
+The sync client keeps its outbox and sync state in `ez_sync_*` tables of the same storage, and creates and upgrades them itself. You never migrate them, and the adapter no longer exports Drizzle definitions of them. Read them with SQL for debugging only (for example `SELECT count(*) FROM ez_sync_events`), and never write to them.
 
 ---
 
@@ -135,10 +128,9 @@ You may read them for debugging (for example, counting pending events: `db.selec
 
 For writing an adapter for another Drizzle driver. See [Custom DB adapter](../extending/custom-db-adapter.md#reusing-the-drizzle-building-blocks).
 
-| Export                                                                                                                                                                                                                                                 | Description                                                                                                                                                     |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `createDrizzleProxyDBAdapter(config, driver)`                                                                                                                                                                                                          | The dialect-independent adapter. `driver` is a `DrizzleProxyDriver`: `{ dialect, createDatabase(executor, relations), createLocalChangeStore(db, dbStorage) }`. |
-| `createDrizzleLocalChangeStore({ db, tables, initialize })`                                                                                                                                                                                            | An `AtomicLocalChangeStore` on five Drizzle tables.                                                                                                             |
-| `DrizzleProxyDBAdapterConfig`, `DrizzleProxyDriver`, `DrizzleDBAdapter`, `DrizzleLocalChangeStoreConfig`, `DrizzleLocalChangeStoreTables`, `DrizzleEventTable`, `DrizzleAppliedEventTable`, `DrizzleCheckpointTable`, `DrizzleSkippedRemoteEventTable` | Their types.                                                                                                                                                    |
-| `DrizzleCollectionConfig`, `DefineDrizzleCollectionOptions`, `BuildSchemaFromCollections`, `BuildRelationsFromCollections`, `InferPrimaryField`, `DrizzleQueryResult`                                                                                  | Collection and schema types.                                                                                                                                    |
-| `DrizzleSqliteDBAdapterConfig`, `DrizzleSqliteOptions` (`/sqlite`), `DrizzlePgDBAdapterConfig`, `DrizzlePgOptions` (`/pg`)                                                                                                                             | Config types of the dialect adapters.                                                                                                                           |
+| Export                                                                                                                                                                | Description                                                                                                              |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `createDrizzleProxyDBAdapter(config, driver)`                                                                                                                         | The dialect-independent adapter. `driver` is a `DrizzleProxyDriver`: `{ dialect, createDatabase(executor, relations) }`. |
+| `DrizzleProxyDBAdapterConfig`, `DrizzleProxyDriver`, `DrizzleDBAdapter`                                                                                               | Their types.                                                                                                             |
+| `DrizzleCollectionConfig`, `DefineDrizzleCollectionOptions`, `BuildSchemaFromCollections`, `BuildRelationsFromCollections`, `InferPrimaryField`, `DrizzleQueryResult` | Collection and schema types.                                                                                             |
+| `DrizzleSqliteDBAdapterConfig`, `DrizzleSqliteOptions` (`/sqlite`), `DrizzlePgDBAdapterConfig`, `DrizzlePgOptions` (`/pg`)                                            | Config types of the dialect adapters.                                                                                    |

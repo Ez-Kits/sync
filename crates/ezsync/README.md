@@ -1,0 +1,48 @@
+Local-first sync for native Rust apps, on the same engine as EzSync's browser client.
+
+A `Client` keeps the app's synced rows and the outbox of local writes in one SQLite database. Writes commit locally at once and are pushed in order; refused writes are parked; pulled batches commit with their checkpoint; and conflicts go through your resolver. Pause the client when the app goes to the background and resume it when it comes back: nothing is lost in between.
+
+```rust
+use ezsync::{Client, Collection, SyncEvent};
+use serde::{Deserialize, Serialize};
+
+#[derive(Collection, Serialize, Deserialize)]
+#[ezsync(name = "todos")] // key defaults to `id`; `#[ezsync(key("a", "b"))]` for a composite key
+struct Todo {
+    id: String,
+    title: String,
+}
+
+let client = Client::builder()
+    .path("app.db")
+    .collection::<Todo>()
+    .transport(transport)
+    .build()
+    .await?;
+let mut events = client.subscribe();
+client.start();
+client.insert(&Todo { id: "1".into(), title: "Write docs".into() }).await?;
+let todos: Vec<Todo> = client.all()?;
+while let Ok(event) = events.recv().await {
+    if let SyncEvent::RemoteChanges(changes) = event { /* refresh the UI */ }
+}
+```
+
+## Durable Object
+
+With the default `durable-object` feature, a client syncs with an EzSync Durable Object (`@ez-kits/sync-durable-object/server`) over a WebSocket, as the browser client does:
+
+```rust
+let client = Client::builder()
+    .path("app.db")
+    .collection::<Todo>()
+    .durable_object(DurableObject::new("wss://app.example.com/sync", || current_token()))
+    .build()
+    .await?;
+```
+
+Enable the `tls` feature for `wss://` URLs. Pushes go over the open socket only; while it is closed they wait and are retried.
+
+The client is single-threaded: create and use it inside a `tokio::task::LocalSet`.
+
+Rows are stored as JSON documents in `ez_sync_rows`, next to the engine's `ez_sync_*` tables.

@@ -38,6 +38,7 @@
     "@ez-kits/sync-client-core": "workspace:*"
   },
   "devDependencies": {
+    "@ez-kits/sync-client-storage-sqljs": "workspace:*",
     "@testing-library/dom": "catalog:",
     "@testing-library/react": "catalog:",
     "@types/node": "^25.5.0",

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>EzSync: sql.js</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Todos on sql.js</h1>
+      <p class="hint">
+        sql.js keeps the database in memory and saves a snapshot to IndexedDB after every commit.
+        Reload, or open a second tab.
+      </p>
+      <p class="hint" id="role"></p>
+      <form id="new-todo">
+        <input name="title" aria-label="New todo" placeholder="What needs doing?" required />
+        <button>Add</button>
+      </form>
+      <ul id="todos"></ul>
+      <button id="destroy">Delete the local database</button>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

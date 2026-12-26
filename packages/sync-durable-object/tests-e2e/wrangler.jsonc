@@ -8,7 +8,10 @@
     "bindings": [
       { "name": "E2E_SYNC", "class_name": "E2ESyncObject" },
       { "name": "POKE_SYNC", "class_name": "PokeSyncObject" },
+      { "name": "DEVICE_DATABASE", "class_name": "DeviceDatabase" },
     ],
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["E2ESyncObject", "PokeSyncObject"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["E2ESyncObject", "PokeSyncObject", "DeviceDatabase"] },
+  ],
 }

@@ -1,10 +1,5 @@
-import type {
-  AtomicLocalChangeStore,
-  BaseDBAdapter,
-  CollectionConfig,
-  CollectionUpdateModel,
-  DBStorage,
-} from "../../src";
+import type { BaseDBAdapter, CollectionConfig, CollectionUpdateModel, DBStorage } from "../../src";
+import type { AtomicLocalChangeStore } from "../../src/local-change-store";
 
 export interface TodoSelect {
   id: number;

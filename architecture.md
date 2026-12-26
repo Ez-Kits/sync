@@ -45,12 +45,13 @@ DB engine (sql.js, SQLite WASM, wa-sqlite, PGlite), opened only by the leader
 | 18  | Reads distinguish an absent record from a failed query                        |
 | 19  | Browser engines: sql.js snapshots, SQLite WASM on OPFS SAH pool, PGlite       |
 | 20  | Optional per-record revisions detect conflicts without device clocks          |
+| 21  | One sync engine in Rust: WebAssembly in the browser, a crate for native apps  |
 
 ---
 
 ## ADR-1: Provider- and ORM-neutral core
 
-- **Status:** Accepted
+- **Status:** Accepted, amended by ADR-21
 - **Date:** 2026-10-24 (`SyncAdapter` API, 539c413)
 
 **Context.** Applications pick their local database, ORM and backend independently. A core that imports Firebase or an ORM would force those dependencies on every user and couple sync logic to one provider's semantics.
@@ -101,7 +102,7 @@ DB engine (sql.js, SQLite WASM, wa-sqlite, PGlite), opened only by the leader
 
 ## ADR-4: The local-change store owns its schema
 
-- **Status:** Accepted, amended by ADR-20
+- **Status:** Accepted, amended by ADR-20 and ADR-21
 - **Date:** 2026-10-29 (50443fe; extended by b322bb8)
 
 **Context.** The outbox tables are library internals that change between versions. Asking applications to create and migrate them invites drift and broken upgrades.
@@ -352,3 +353,26 @@ A transaction-based push and a stored copy of the server's row were rejected. Th
 - If a push was accepted but its acknowledgement was lost, the retry is refused and the device's own write comes back as a conflict. Every decision still converges.
 - RTDB's `get` can answer from the listener's cache. If that cache is behind, or the read fails, a real conflict looks like a rejected write until the parked retry (ADR-10) reads it again.
 - `ILocalChangeStore` gained three required methods, so custom stores must implement them. A local database still at version 1 must be deleted once; ADR-4's upgrade rule applies to every other version.
+
+## ADR-21: One sync engine in Rust: WebAssembly in the browser, a crate for native apps
+
+- **Status:** Accepted
+- **Date:** 2026-12-25 (branch `feature/rust-core`)
+
+**Context.** Native apps (Rust now, Swift and Kotlin later) need the same sync rules as the browser client: outbox order, parked writes, checkpointed pulls, conflict plans and revisions. Porting the TypeScript engine to each language would mean several engines that drift apart. The browser package must keep its API, its types and its bundle budget.
+
+**Decision.** The rules move to `ezsync-core`, a Rust crate with no I/O of its own (`no_std` + `alloc`). Its host provides an SQL executor, transactions, a transport, a clock and timers.
+
+- **Browser.** `@ez-kits/sync-client-core` loads the engine compiled to WebAssembly (`ezsync-wasm`, at most 80 KB gzipped) and keeps its TypeScript API. ORM adapters, storage engines, leader election, providers and React stay in TypeScript. The engine runs in the leader context only (ADR-7).
+- **Native.** The `ezsync` crate hosts the engine on SQLite (rusqlite), with typed collections (`#[derive(Collection)]`), a change stream, pause and resume, and a WebSocket transport for the Durable Object server. The server stays in TypeScript.
+- **Store.** The engine owns the `ez_sync_*` tables (ADR-4) in both dialects with hand-written SQL, so `ILocalChangeStore` and `BaseDBAdapter.localChangeStore` are removed. A DB adapter gives each transaction context a `sql` executor on the same transaction instead (ADR-3). The schema stays at version 6, so existing databases open unchanged.
+- **Conformance.** Scenario files in `crates/ezsync-conformance` describe sync behaviour. The engine passes them natively, on sql.js and PGlite through WebAssembly, and through the native client.
+- **Speed.** The browser binds the outbox inserts itself from a statement plan the engine writes, so a local write makes no round trip through WebAssembly per statement. Pulls look up pending writes only for records that have them.
+
+**Consequences.**
+
+- One implementation of every rule. A rule change lands once, with a scenario both hosts run.
+- A custom outbox store is no longer possible.
+- Bundlers must copy one `.wasm` file, and a Content Security Policy must allow `'wasm-unsafe-eval'`.
+- `ezsync-core` must keep 100% line, function and region coverage (see `AGENTS.md`).
+- Applied event ids are pruned at most once an hour of event time rather than on every write; they are still kept for at least `APPLIED_EVENT_RETENTION_MS`.

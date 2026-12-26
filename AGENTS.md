@@ -34,6 +34,12 @@ release. Add a tool name to select part of the graph. For example, run
 
 After any task that changes code, run `vp run test:coverage` at the repo root before calling the task done. Coverage must stay at 100% for statements, branches, functions and lines. If it drops, add tests for the uncovered code until it is back at 100%. Do not lower the thresholds in `vite.config.ts` or add coverage-ignore comments to get there.
 
+The Rust sync core follows the same rule. After any change under `crates/`, run `cargo llvm-cov -p ezsync-core --fail-under-lines 100 --fail-under-functions 100 --fail-under-regions 100`. Regions cover each side of every condition, so this is branch coverage too. Do not exclude code from coverage (`#[coverage(off)]`, `--ignore-filename-regex`) to get there.
+
+# Rust crates
+
+The Rust rewrite lives in `crates/` (see `crates/README.md`). Before calling a Rust change done, run `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, the coverage command above, `./scripts/wasm-size.sh` and then `vp test` in `crates/ezsync-wasm`, which runs the WASM build on sql.js and PGlite. A change in sync behaviour comes with a scenario in `crates/ezsync-conformance/scenarios`, which both the TypeScript and the Rust core must pass.
+
 # Git convention
 
 ## Branch
@@ -76,5 +82,7 @@ Rules:
 - Scope is optional and names the affected package by its `packages/` folder, e.g. `fix(client-firebase): ...`.
 - Mark breaking changes with `!` after the type/scope, e.g. `feat(client-core)!: rename sync options`.
 - Add no brand identifiers, such as `claude`, `codex`, ...
+
+The `pre-commit` and `commit-msg` hooks in `.vite-hooks` enforce both conventions through `scripts/git-conventions.mjs`. Fix the branch or message instead of skipping them.
 
 PRs are squash-merged, so the PR title follows the same format and becomes the commit on `main`. release-please reads those commits to bump versions and write changelogs: `feat`, `fix`, `perf` and `revert` bump patch, and `!`/`BREAKING CHANGE` bumps minor while packages are below 1.0. Other types (`refactor`, `docs`, `test`, `build`, `ci`, `style`, `chore`) do not release.

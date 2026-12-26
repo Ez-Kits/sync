@@ -30,6 +30,8 @@ Task-focused pages. Read them when you need them.
 | [React](guides/react.md)                                   | use the provider and the `useLiveQuery` hook                          |
 | [Node.js and tests](guides/node-and-tests.md)              | run EzSync without workers, in scripts and unit tests                 |
 | [Troubleshooting](guides/troubleshooting.md)               | fix a common error or understand a strange behaviour                  |
+| [Upgrading to 0.5](guides/upgrading.md)                    | move from 0.4 to the Rust sync engine                                 |
+| [Native Rust apps](../crates/ezsync/README.md)             | sync a native app with the `ezsync` crate                             |
 
 ## API reference
 
@@ -61,7 +63,7 @@ Every layer is a small contract you can implement yourself.
 ## More
 
 - [Architecture decisions](../architecture.md): why EzSync works the way it does, with its guarantees and trade-offs.
-- [Examples](../examples): complete todo apps with React, Drizzle or TypeORM, and Firestore.
+- [Examples](../examples): one small app per package, plus complete todo apps with React and Firestore.
 
 > **Status.** EzSync is approaching a stable API but is not there yet. Expect breaking changes between releases.
 
@@ -78,3 +80,9 @@ These docs are written to be read by people and by coding agents. If you are an 
 - In React, list the props and state that the `query` passed to `useLiveQuery` reads in its `deps` option (like `useEffect` dependencies). `query` itself need not be stable; without `deps`, a changed value is only used on the next change of the watched collections.
 - Only one tab (the **leader**) syncs. `client.role` tells you which one this is; this is expected, not a bug.
 - The authoritative type definitions live in `packages/*/src`. When a doc and the source disagree, trust the source and fix the doc.
+
+## Contributing
+
+- [Contributing](../CONTRIBUTING.md): the rules every change follows.
+- [Development flow](contributing/development-flow.md): set up the repo, make a change, test it and get it merged.
+- [Release flow](contributing/release-flow.md): how merged changes become npm packages and Rust crates.

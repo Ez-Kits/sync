@@ -1,5 +1,5 @@
 import type { DBExecutor, DBStorage } from "@ez-kits/sync-client-core";
-import { StorageSession, statementKind } from "../core/storage-session";
+import { STORAGE_SESSION, StorageSession, statementKind } from "../core/storage-session";
 
 /** What TypeORM's `postgres` driver reads from one executed statement (a `pg` result). */
 export interface TypeOrmPgQueryResult {
@@ -53,7 +53,10 @@ async function run(
 }
 
 /** One pooled client; each TypeORM query runner holds its own, with its own transaction. */
-function createConnection(dbStorage: DBStorage): TypeOrmPgConnection & { release(): void } {
+function createConnection(dbStorage: DBStorage): TypeOrmPgConnection & {
+  release(): void;
+  [STORAGE_SESSION]: StorageSession;
+} {
   const session = new StorageSession(dbStorage);
 
   async function query(sql: string, params: unknown[] = []): Promise<TypeOrmPgQueryResult> {
@@ -80,6 +83,7 @@ function createConnection(dbStorage: DBStorage): TypeOrmPgConnection & { release
     removeListener: () => connection,
     // A client returned to the pool mid-transaction (a failed runner) rolls it back.
     release: () => void session.end(false),
+    [STORAGE_SESSION]: session,
   };
   return connection;
 }

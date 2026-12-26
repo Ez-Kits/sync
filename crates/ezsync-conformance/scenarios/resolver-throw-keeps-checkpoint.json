@@ -1,0 +1,53 @@
+{
+  "name": "resolver-throw-keeps-checkpoint",
+  "description": "A batch whose resolver throws does not commit: the checkpoint stays and the stream is reopened.",
+  "adr": [11, 12],
+  "given": {
+    "rows": {
+      "1": {
+        "id": 1,
+        "title": "a"
+      }
+    },
+    "checkpoint": "c0"
+  },
+  "resolver": "throw",
+  "steps": [
+    "start",
+    {
+      "write": {
+        "id": "e1",
+        "type": "update",
+        "recordId": "1",
+        "data": {
+          "title": "local"
+        }
+      }
+    },
+    {
+      "expect": {
+        "streams": 1
+      }
+    },
+    {
+      "pull": {
+        "changes": [
+          {
+            "type": "update",
+            "data": {
+              "id": 1,
+              "title": "remote"
+            }
+          }
+        ],
+        "checkpoint": "c1"
+      }
+    },
+    {
+      "expect": {
+        "checkpoint": "c0",
+        "streams": 2
+      }
+    }
+  ]
+}

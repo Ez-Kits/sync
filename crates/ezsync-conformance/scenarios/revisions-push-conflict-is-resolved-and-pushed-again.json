@@ -1,0 +1,65 @@
+{
+  "name": "revisions-push-conflict-is-resolved-and-pushed-again",
+  "description": "A push refused for a newer server revision is resolved like a pulled conflict and pushed again above it.",
+  "adr": [20],
+  "revisioned": true,
+  "given": {
+    "rows": {
+      "1": {
+        "id": 1,
+        "title": "x",
+        "done": false
+      }
+    },
+    "revisions": {
+      "1": 2
+    }
+  },
+  "server": {
+    "conflicts": {
+      "e1": [
+        {
+          "type": "update",
+          "data": {
+            "id": 1,
+            "title": "theirs",
+            "done": true
+          },
+          "rev": 3
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "write": {
+        "id": "e1",
+        "type": "update",
+        "recordId": "1",
+        "data": {
+          "title": "mine"
+        }
+      }
+    },
+    "start",
+    {
+      "expect": {
+        "accepted": ["e1"],
+        "acceptedRevs": {
+          "e1": 4
+        },
+        "revisions": {
+          "1": 4
+        },
+        "pending": [],
+        "rows": {
+          "1": {
+            "id": 1,
+            "title": "mine",
+            "done": true
+          }
+        }
+      }
+    }
+  ]
+}

@@ -4,7 +4,7 @@ Find your symptom or error name below.
 
 ## Errors
 
-### `Sync clients require a database adapter with a DB storage and an atomic local-change store.`
+### `Sync clients require a database adapter with a DB storage.`
 
 `createSyncClient` received something that is not a complete DB adapter. Pass the result of `createDrizzleSqliteDBAdapter`, `createDrizzlePgDBAdapter`, `createTypeOrmSqliteDBAdapter` or `createTypeOrmPgDBAdapter`. If you wrote your own adapter, check it against [Custom DB adapter](../extending/custom-db-adapter.md).
 

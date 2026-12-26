@@ -78,7 +78,7 @@ For `postgres` storages. Creates a `postgres` data source whose `pg` driver runs
 | `entities`          | `(Function \| EntitySchema)[]` | no       | Other entities the data source must know, for example targets of relations that are not collections.         |
 | `dataSourceOptions` | TypeORM data source options    | no       | `logging`, `namingStrategy`, ... `type`, `driver` and `entities` are set for you (and `database` on SQLite). |
 
-The data source is opened by the local-change store's `initialize()`, which the sync client calls. Do not call `db.initialize()` yourself.
+The data source is opened by the adapter's `initialize()`, which the sync client calls once the storage is ready. Do not call `db.initialize()` yourself.
 
 ### The returned adapter
 
@@ -88,7 +88,7 @@ The data source is opened by the local-change store's `initialize()`, which the 
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `db`              | The TypeORM `DataSource`, with `db.repositories.<collection>`: a typed `Repository` per collection. Same as `queryBuilder`. Use it for **reads**. |
 | `schema`          | `{ [collectionName]: entityClass }`. Same as `querySchema`.                                                                                       |
-| `transaction(fn)` | Run `fn(tx, context)` in one transaction. `context.native` is the TypeORM `EntityManager` of the transaction.                                     |
+| `transaction(fn)` | Run `fn(tx, context)` in one transaction. `context.native` is the TypeORM `EntityManager` of the transaction; `context.sql` runs raw SQL in it.   |
 | others            | See [the contract](client-core.md#db-adapter-contract).                                                                                           |
 
 ```ts
@@ -108,22 +108,17 @@ Rules:
 
 ---
 
-## Outbox entities
+## Outbox tables
 
-| Export                      | Entry point | Description                                          |
-| --------------------------- | ----------- | ---------------------------------------------------- |
-| `sqliteLocalChangeEntities` | `/sqlite`   | `EntitySchema`s of the `ez_sync_*` tables on SQLite. |
-| `pgLocalChangeEntities`     | `/pg`       | The same on Postgres.                                |
-
-They are registered and created by the adapter. Read them for debugging only.
+The sync client keeps its outbox and sync state in `ez_sync_*` tables of the same storage, and creates and upgrades them itself. The adapter no longer registers entities for them. Read them with SQL for debugging only.
 
 ## Low-level building blocks
 
-| Export                                                                                                                                                                                                                                                                                                                                                                | Description                                                                                                                                              |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `createTypeOrmProxyDBAdapter(config, driver)`                                                                                                                                                                                                                                                                                                                         | The dialect-independent adapter. `driver` is a `TypeOrmProxyDriver`: `{ dialect, createDataSource(dbStorage, entities, options), localChangeEntities }`. |
-| `createTypeOrmSqliteDriver(dbStorage)` (`/sqlite`)                                                                                                                                                                                                                                                                                                                    | The SQLite driver object TypeORM's `expo` data source runs on.                                                                                           |
-| `createTypeOrmPgDriver(dbStorage)` (`/pg`)                                                                                                                                                                                                                                                                                                                            | The `pg`-compatible module TypeORM's `postgres` data source runs on.                                                                                     |
-| `buildSchemaFromCollections(collections)`                                                                                                                                                                                                                                                                                                                             | `{ [name]: entity }`                                                                                                                                     |
-| `TypeOrmDBAdapter`, `TypeOrmDatabase`, `TypeOrmRepositories`, `TypeOrmQueryResult`, `TypeOrmCollectionConfig`, `DefineTypeOrmCollectionOptions`, `EntityClass`, `BuildSchemaFromCollections`, `TypeOrmEntity`, `TypeOrmProxyDBAdapterConfig`, `TypeOrmProxyDriver`, `TypeOrmLocalChangeEntities`, `TypeOrmEventRow`, `TypeOrmAppliedEventRow`, `TypeOrmCheckpointRow` | Types.                                                                                                                                                   |
-| `TypeOrmSqliteDBAdapterConfig`, `TypeOrmSqliteDataSourceOptions` (`/sqlite`), `TypeOrmPgDBAdapterConfig`, `TypeOrmPgDataSourceOptions` (`/pg`)                                                                                                                                                                                                                        | Config types of the dialect adapters.                                                                                                                    |
+| Export                                                                                                                                                                                                                                                             | Description                                                                                                                         |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `createTypeOrmProxyDBAdapter(config, driver)`                                                                                                                                                                                                                      | The dialect-independent adapter. `driver` is a `TypeOrmProxyDriver`: `{ dialect, createDataSource(dbStorage, entities, options) }`. |
+| `createTypeOrmSqliteDriver(dbStorage)` (`/sqlite`)                                                                                                                                                                                                                 | The SQLite driver object TypeORM's `expo` data source runs on.                                                                      |
+| `createTypeOrmPgDriver(dbStorage)` (`/pg`)                                                                                                                                                                                                                         | The `pg`-compatible module TypeORM's `postgres` data source runs on.                                                                |
+| `buildSchemaFromCollections(collections)`                                                                                                                                                                                                                          | `{ [name]: entity }`                                                                                                                |
+| `TypeOrmDBAdapter`, `TypeOrmDatabase`, `TypeOrmRepositories`, `TypeOrmQueryResult`, `TypeOrmCollectionConfig`, `DefineTypeOrmCollectionOptions`, `EntityClass`, `BuildSchemaFromCollections`, `TypeOrmEntity`, `TypeOrmProxyDBAdapterConfig`, `TypeOrmProxyDriver` | Types.                                                                                                                              |
+| `TypeOrmSqliteDBAdapterConfig`, `TypeOrmSqliteDataSourceOptions` (`/sqlite`), `TypeOrmPgDBAdapterConfig`, `TypeOrmPgDataSourceOptions` (`/pg`)                                                                                                                     | Config types of the dialect adapters.                                                                                               |

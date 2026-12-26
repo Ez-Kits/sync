@@ -8,9 +8,8 @@ import {
   recordIdOf,
 } from "../src/collection/primary-key";
 import { CollectionRuntime } from "../src/collection/runtime";
-import { BaseSyncHandler } from "../src/sync-handler/base-sync-handler";
-import { createTestLocalChangeStore } from "./helpers/local-change-store";
 import { atomicMemoryStore, makeDb } from "./helpers/storage";
+import { fixture } from "./helpers/sync-fixture";
 
 const single = { name: "todos", primaryField: "id" };
 const composite = { name: "items", primaryField: ["listId", "position"] };
@@ -59,8 +58,8 @@ test("recordIdOf keeps single keys as strings and encodes composite keys as a JS
 });
 
 test("collection runtime writes composite keys to the outbox", async () => {
-  const db = makeDb();
   const store = atomicMemoryStore();
+  const db = makeDb(undefined, store);
   const runtime = new CollectionRuntime(
     { ...composite, adapterConfig: {} } as never,
     {
@@ -79,51 +78,42 @@ test("collection runtime writes composite keys to the outbox", async () => {
   expect(pending[2]).toMatchObject({ type: "delete", data: { id: { listId: "l1", position: 1 } } });
 });
 
-test("sync handler matches pulled composite events to pending writes and reads them by key", async () => {
-  const db = {
-    get: vi.fn(async () => ({ listId: "l1", position: 1, label: "local" })),
-    transaction: vi.fn(),
-  };
-  const localChangeStore = createTestLocalChangeStore();
-  class Harness extends BaseSyncHandler<any, any, any> {
-    protected requestPush() {}
-    resolve(event: any) {
-      return this.resolveRemoteEvent(event, { operations: this.config.db, native: undefined });
-    }
-  }
+test("sync matches pulled composite events to pending writes and reads them by key", async () => {
   const resolveConflict = vi.fn(() => "local" as const);
-  const handler = new Harness({
+  const f = fixture("global", {
     collections: [{ ...composite, adapterConfig: {} }],
-    db,
-    changeBus: new ChangeBus<any>(),
-    checkpointStorage: { getCheckpoint: vi.fn(), saveCheckpoint: vi.fn() },
-    localChangeStore,
     resolveConflict,
-  } as never);
-  await localChangeStore.appendEvents([
+  });
+  const local = { listId: "l1", position: 1, label: "local" };
+  f.db.getOptional.mockResolvedValue(local as never);
+  await f.ready;
+  await f.store.appendEvents([
     {
       id: "pending-9",
       type: "update",
       collection: "items",
       recordId: '["l1",1]',
-      data: {},
+      data: local,
       createdAt: 1,
     },
   ]);
+  f.holdPushes();
+  await f.start();
+  await vi.waitFor(() => expect(f.streams).toHaveLength(1));
 
   const update = {
     type: "update",
     collection: "items",
     data: { listId: "l1", position: 1, label: "remote" },
   };
-  expect(await handler.resolve(update)).toEqual({ needsPush: false });
-  expect(db.get).toHaveBeenCalledWith("items", { listId: "l1", position: 1 });
-
   const deletion = { type: "delete", collection: "items", id: { listId: "l1", position: 1 } };
-  expect(await handler.resolve(deletion)).toEqual({ needsPush: false });
-  expect(db.get).toHaveBeenLastCalledWith("items", { listId: "l1", position: 1 });
-  expect(resolveConflict).toHaveBeenCalledTimes(2);
-
   const other = { type: "delete", collection: "items", id: { listId: "l1", position: 2 } };
-  expect(await handler.resolve(other)).toEqual({ event: other, needsPush: false });
+  f.streams[0]!.options.commitChanges({ changes: [update, deletion, other], checkpoint: {} });
+  await vi.waitFor(() => expect(f.db.delete).toHaveBeenCalled());
+  expect(f.db.getOptional).toHaveBeenCalledWith("items", { listId: "l1", position: 1 });
+  expect(resolveConflict).toHaveBeenCalledTimes(2);
+  expect(resolveConflict).toHaveBeenNthCalledWith(1, { remote: update, local });
+  // Only the record without pending writes is deleted.
+  expect(f.db.delete).toHaveBeenCalledExactlyOnceWith("items", { listId: "l1", position: 2 });
+  f.dispose();
 });

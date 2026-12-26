@@ -4,30 +4,15 @@ import { Component, createElement, StrictMode, useState, type ReactNode } from "
 import { createScopedSyncClientReact, createSyncClientReact } from "../src/index";
 import { createScopedClients } from "../src/scoped-clients";
 import { createLocalDBStorage } from "@ez-kits/sync-client-core";
+import { openSqlJsEngine } from "@ez-kits/sync-client-storage-sqljs/worker";
 
 const todoCollection = { name: "todos", adapterConfig: {}, primaryField: "id" };
 function createDB() {
   const db = {
     dbStorage: createLocalDBStorage({
       dialect: "sqlite",
-      open: () => ({ exec: async () => ({ rows: [] }), close: async () => {} }),
+      open: () => openSqlJsEngine(),
     }),
-    localChangeStore: {
-      atomicLocalMutationCapability: "atomic" as const,
-      initialize: vi.fn(async () => {}),
-      appendEvents: vi.fn(async () => {}),
-      hasAppliedEvent: vi.fn(async () => false),
-      getPendingEvents: vi.fn(async () => []),
-      deleteEvents: vi.fn(async () => {}),
-      getCheckpoint: vi.fn(async () => undefined),
-      saveCheckpoint: vi.fn(async () => {}),
-      getSkippedRemoteEvents: vi.fn(async () => []),
-      getRevision: vi.fn(async () => undefined),
-      upsertRevision: vi.fn(async () => {}),
-      removeRevisions: vi.fn(async () => {}),
-      upsertSkippedRemoteEvent: vi.fn(async () => {}),
-      removeSkippedRemoteEvents: vi.fn(async () => {}),
-    },
     queryBuilder: {},
     querySchema: { todos: {} },
     insert: vi.fn(async () => {}),
@@ -37,7 +22,7 @@ function createDB() {
     getMany: vi.fn(async () => []),
     transaction: vi.fn(async (fn: (tx: any) => Promise<unknown>) => fn(db)),
     commitLocalMutation: vi.fn(async ({ mutate, persistOutboxEvent }: any) => {
-      const context = { operations: db, native: db };
+      const context = { operations: db, native: db, sql: db.dbStorage };
       await mutate(context);
       await persistOutboxEvent(context);
     }),
@@ -97,6 +82,8 @@ test("live query reports pending and data and unsubscribes on unmount", async ()
   }
   const view = render(createElement(client.SyncClientProvider, null, createElement(View)));
   await waitFor(() => expect(screen.getByText("true:empty")).toBeTruthy());
+  // The query runs once the client is initialized.
+  await waitFor(() => expect(query).toHaveBeenCalled());
   await act(async () => {
     release(["one", "two"]);
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -485,16 +472,18 @@ test("a scope closed twice in a row is reopened only after both closes", async (
 });
 
 test("usePendingWrites is pending until the outbox is read, then follows it", async () => {
-  const { client, db } = setup();
-  const outbox: Array<{ id: string; collection: string }> = [];
-  db.localChangeStore.getPendingEvents.mockImplementation(async () => outbox as never);
+  const client = createSyncClientReact({
+    collections: [todoCollection],
+    dbAdapter: createDB(),
+    // A synced collection: its writes wait in the outbox, here forever.
+    syncAdapter: { push: () => new Promise(() => {}), pull: () => () => {} },
+  } as never);
   const { result } = renderHook(() => client.usePendingWrites(), {
     wrapper: client.SyncClientProvider,
   });
   expect(result.current).toEqual({ total: 0, rejected: 0, byCollection: {}, isPending: true });
   await waitFor(() => expect(result.current.isPending).toBe(false));
 
-  outbox.push({ id: "e1", collection: "todos" });
   await act(async () => {
     await client.syncClient.collections.todos.insert({ id: "t1" } as never);
   });

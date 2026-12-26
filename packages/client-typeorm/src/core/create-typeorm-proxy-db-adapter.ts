@@ -17,10 +17,7 @@ import {
 import type { DataSource, EntityManager, EntitySchema, EntityTarget, ObjectLiteral } from "typeorm";
 import { buildSchemaFromCollections, type BuildSchemaFromCollections } from "../collection";
 import type { TypeOrmDatabase, TypeOrmDBAdapter } from "../types";
-import {
-  createTypeOrmLocalChangeStore,
-  type TypeOrmLocalChangeEntities,
-} from "./local-change-store";
+import { managerExecutor } from "./storage-session";
 
 /** An entity a data source can register: a decorated class or an `EntitySchema`. */
 // eslint-disable-next-line typescript/no-unsafe-function-type -- TypeORM's own entity type.
@@ -49,8 +46,6 @@ export interface TypeOrmProxyDriver<TDataSourceOptions> {
     entities: TypeOrmEntity[],
     dataSourceOptions: TDataSourceOptions | undefined,
   ): DataSource;
-  /** The dialect's outbox entities; the adapter registers and creates them itself. */
-  readonly localChangeEntities: TypeOrmLocalChangeEntities;
 }
 
 function primaryWhere(config: CollectionConfigMap[number], id: unknown): ObjectLiteral {
@@ -171,9 +166,8 @@ function createTypeOrmDatabase<TSchema extends Record<string, unknown>>(
 
 /**
  * The dialect-independent part of the TypeORM adapters. It creates the data source on the
- * storage through the driver, registers the outbox entities next to the collections', and
- * leaves opening it (and creating the outbox tables) to the local-change store's
- * `initialize`, which the sync client calls before anything touches the database.
+ * storage through the driver, and leaves opening it to `initialize`, which the sync client
+ * calls before anything touches the database.
  */
 export function createTypeOrmProxyDBAdapter<C extends CollectionConfigMap, TDataSourceOptions>(
   config: TypeOrmProxyDBAdapterConfig<C, TDataSourceOptions>,
@@ -186,11 +180,7 @@ export function createTypeOrmProxyDBAdapter<C extends CollectionConfigMap, TData
     );
   }
   const schema = buildSchemaFromCollections(collections);
-  const entities = [
-    ...(Object.values(schema) as TypeOrmEntity[]),
-    ...(config.entities ?? []),
-    ...Object.values(driver.localChangeEntities),
-  ];
+  const entities = [...(Object.values(schema) as TypeOrmEntity[]), ...(config.entities ?? [])];
   const dataSource = driver.createDataSource(dbStorage, entities, config.dataSourceOptions);
   // SQLite drivers share one query runner per data source, so every statement sent while
   // one of its transactions is open joins it. Adapter transactions get a data source of
@@ -220,6 +210,7 @@ export function createTypeOrmProxyDBAdapter<C extends CollectionConfigMap, TData
     await destroy();
   };
   const db = createTypeOrmDatabase(dataSource, schema);
+  let opening: Promise<void> | undefined;
   const operations = createOperations(dataSource, schema, collections);
   // A second transaction on the shared query runner would nest inside an open one and
   // outlive its commit: run them one at a time.
@@ -228,7 +219,11 @@ export function createTypeOrmProxyDBAdapter<C extends CollectionConfigMap, TData
     const next = lastTransaction.then(async () => {
       await openTransactionSource();
       return transactionSource.transaction((manager) =>
-        fn({ operations: createOperations(manager, schema, collections), native: manager }),
+        fn({
+          operations: createOperations(manager, schema, collections),
+          native: manager,
+          sql: managerExecutor(manager),
+        }),
       );
     });
     lastTransaction = next.catch(() => undefined);
@@ -241,8 +236,19 @@ export function createTypeOrmProxyDBAdapter<C extends CollectionConfigMap, TData
     queryBuilder: db,
     querySchema: schema,
     dbStorage,
-    localChangeStore: createTypeOrmLocalChangeStore(dataSource, driver.localChangeEntities),
     ...operations,
+    async initialize() {
+      // Closed by `close`, a data source opens again for the next client.
+      if (dataSource.isInitialized) return;
+      // Concurrent calls share one run: opening the data source twice fails.
+      opening ??= dataSource
+        .initialize()
+        .then(() => undefined)
+        .finally(() => {
+          opening = undefined;
+        });
+      await opening;
+    },
     transaction<T>(
       fn: (tx: DBAdapterOperations<C>, context: DBAdapterTransactionContext<C>) => Promise<T>,
     ): Promise<T> {
