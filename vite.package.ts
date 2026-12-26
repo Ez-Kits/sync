@@ -1,8 +1,12 @@
 import { defineConfig, type PluginOption } from "vite-plus";
 
 interface PackageConfigOptions {
-  /** Build entries; the bundler's default when left out. */
+  /** Build entries; `index.ts` of the source when left out. */
   entry?: string[] | Record<string, string>;
+  /** Folder of the TypeScript source. Defaults to `src`. */
+  source?: string;
+  /** Folder of the build. Defaults to `dist`. */
+  outDir?: string;
   /** Entries built as one CommonJS file each, e.g. a sandboxed Electron preload script. */
   commonjsEntry?: string[];
   /** Replaces the default test files, for a second config that runs other tests. */
@@ -24,21 +28,27 @@ export function definePackageConfig(options: PackageConfigOptions = {}) {
   const {
     entry,
     commonjsEntry,
+    source = "src",
+    outDir = "dist",
     tests = ["tests/**/*.test.ts"],
     extraTests = [],
     extraTypeTests = [],
     coverageExclude = [],
   } = options;
-  const dts = { generator: "tsgo" } as const;
+  const build = {
+    dts: { generator: "tsgo" as const },
+    outDir,
+    entry: entry ?? [`${source}/index.ts`],
+  };
   return defineConfig({
     ...(options.plugins && { plugins: options.plugins }),
     pack: commonjsEntry
       ? // Two builds share `dist`: neither may empty it or write `exports` for its half.
         [
-          { dts, clean: false, ...(entry && { entry }) },
-          { dts, clean: false, entry: commonjsEntry, format: "cjs" },
+          { ...build, clean: false },
+          { ...build, clean: false, entry: commonjsEntry, format: "cjs" },
         ]
-      : { dts, exports: true, ...(entry && { entry }) },
+      : { ...build, exports: true },
     lint: { options: { typeAware: true, typeCheck: true } },
     fmt: {},
     test: {
@@ -58,8 +68,8 @@ export function definePackageConfig(options: PackageConfigOptions = {}) {
       },
       coverage: {
         provider: "istanbul",
-        include: ["src/**/*.{ts,tsx}"],
-        exclude: ["src/**/*.d.ts", "src/**/types.ts", ...coverageExclude],
+        include: [`${source}/**/*.{ts,tsx}`],
+        exclude: [`${source}/**/*.d.ts`, `${source}/**/types.ts`, ...coverageExclude],
         reporter: ["text", "html"],
         thresholds: { statements: 100, branches: 100, functions: 100, lines: 100 },
       },

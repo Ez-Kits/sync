@@ -404,12 +404,13 @@ A transaction-based push and a stored copy of the server's row were rejected. Th
 
 **Context.** A Tauri app runs its pages in the system's webview and its native code in Rust. The official SQL plugin sends each statement to a connection pool, so `BEGIN` and the statements after it can reach different connections. EzSync needs a write and its outbox entry in one transaction.
 
-**Decision.** `tauri-plugin-ezsync` runs statements on one rusqlite connection per database, and `sync-client-storage-tauri` uses it as an engine.
+**Decision.** EzSync ships a Tauri 2 plugin in `packages/tauri-plugin-ezsync`, laid out as [Tauri's plugin guide](https://v2.tauri.app/develop/plugins/) describes: the Rust crate `tauri-plugin-ezsync` in `src`, its permissions in `permissions`, and the npm package `@ez-kits/plugin-ezsync` in `guest-js`. The Rust half runs statements on one rusqlite connection per database; the page uses it as an engine.
 
 - **Leader election stays in the pages.** The windows share an origin, and the webviews have Web Locks and `BroadcastChannel`, so the storage node (ADR-7, ADR-19) runs in each page as it is. The page needs no worker, because the SQL runs in the Rust process.
 - **Opening takes over.** The plugin gives each open a session. Opening the same file again ends the earlier session and rolls back its transaction, so the plugin does not have to notice that a window reloaded or crashed. A late statement from the old session is refused.
 - **Pages name files, not paths.** The plugin accepts only a plain file name in one folder, by default the app's data folder. Tauri's capabilities decide which windows may use it.
 - **Not the `ezsync` crate.** It keeps rows as JSON documents and has only the Durable Object transport, so TypeScript apps would lose their ORM tables and the Firebase adapters.
+- **One version.** The crate and the npm package are released together under the npm package's version, separately from the crates in `crates/`.
 - **rusqlite 0.32**, as in `ezsync`. It accepts the same SQLite library version as the official SQL plugin (sqlx 0.9), so an app can use both.
 
 **Consequences.**

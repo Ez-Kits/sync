@@ -28,6 +28,9 @@ coverage/
 # Copied from the root by scripts/copy-package-files.mjs before publishing
 packages/*/LICENSE
 packages/*/README.md
+# The Tauri plugin has its own.
+!packages/tauri-plugin-ezsync/LICENSE
+!packages/tauri-plugin-ezsync/README.md
 packages/client-core/docs/
 
 # Local agent state

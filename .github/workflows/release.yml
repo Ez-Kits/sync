@@ -123,8 +123,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: dtolnay/rust-toolchain@stable
-      # tauri-plugin-ezsync builds against the system's webview.
-      - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev
       - run: cargo test --workspace
       - id: auth
         if: env.CARGO_REGISTRY_TOKEN == ''
@@ -136,13 +134,49 @@ jobs:
           set -euo pipefail
           version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "ezsync") | .version')
           # Dependencies before dependents. ezsync-wasm and ezsync-conformance are not published.
-          for crate in ezsync-core ezsync-protocol ezsync-macros ezsync tauri-plugin-ezsync; do
+          for crate in ezsync-core ezsync-protocol ezsync-macros ezsync; do
             # A rerun skips what an earlier run already published.
             if curl -sf -o /dev/null -A "ezsync-release (https://github.com/Ez-Kits/sync)" \
               "https://crates.io/api/v1/crates/$crate/$version"; then
               echo "::notice::$crate@$version is already published, skipping"
               continue
             fi
-            # crates/tauri-plugin-ezsync is not in the root workspace.
-            cargo publish --manifest-path "crates/$crate/Cargo.toml"
+            cargo publish -p "$crate"
           done
+
+  # The Rust half of packages/tauri-plugin-ezsync; `publish` stages the npm half.
+  publish-tauri-plugin:
+    needs: release-please
+    if: needs.release-please.outputs.releases_created == 'true' && contains(fromJSON(needs.release-please.outputs.paths_released), 'packages/tauri-plugin-ezsync')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # crates.io trusted publishing (OIDC)
+    env:
+      # Only for the first version, as in publish-crates.
+      CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+    defaults:
+      run:
+        working-directory: packages/tauri-plugin-ezsync
+    steps:
+      - uses: actions/checkout@v7.0.1
+      # Tauri builds against the system's webview.
+      - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test
+      - id: auth
+        if: env.CARGO_REGISTRY_TOKEN == ''
+        uses: rust-lang/crates-io-auth-action@v1
+      - name: Publish the crate
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token || secrets.CARGO_REGISTRY_TOKEN }}
+        run: |
+          set -euo pipefail
+          version=$(jq -r .version package.json)
+          # A rerun skips what an earlier run already published.
+          if curl -sf -o /dev/null -A "ezsync-release (https://github.com/Ez-Kits/sync)" \
+            "https://crates.io/api/v1/crates/tauri-plugin-ezsync/$version"; then
+            echo "::notice::tauri-plugin-ezsync@$version is already published, skipping"
+            exit 0
+          fi
+          cargo publish

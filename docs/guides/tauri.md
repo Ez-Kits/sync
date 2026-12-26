@@ -1,15 +1,15 @@
 # Tauri
 
-In a [Tauri](https://tauri.app) 2 app, EzSync runs in your windows as it does in browser tabs. The database is a native SQLite file that a Rust plugin opens and every window shares.
+In a [Tauri](https://tauri.app) 2 app, EzSync runs in your windows as it does in browser tabs. The database is a native SQLite file that a [Tauri plugin](https://v2.tauri.app/develop/plugins/) opens and every window shares.
 
 This is for desktop apps on Windows, macOS and Linux. Tauri's mobile targets are not tested yet.
 
-## Install the packages
+## Install the plugin
 
 ```bash
 npm install @ez-kits/sync-client-core \
   @ez-kits/sync-client-drizzle-adapter drizzle-orm@1.0.0-rc.5 \
-  @ez-kits/sync-client-storage-tauri @tauri-apps/api
+  @ez-kits/plugin-ezsync
 cargo add tauri-plugin-ezsync --manifest-path src-tauri/Cargo.toml
 ```
 
@@ -44,7 +44,7 @@ A window without this permission cannot reach the database.
 // db/client.ts
 import { createSyncClient } from "@ez-kits/sync-client-core";
 import { createDrizzleSqliteDBAdapter } from "@ez-kits/sync-client-drizzle-adapter/sqlite";
-import { createTauriDBStorage } from "@ez-kits/sync-client-storage-tauri";
+import { createTauriDBStorage } from "@ez-kits/plugin-ezsync";
 import { todosCollection } from "./collections";
 import { migrate } from "./migrations";
 
@@ -89,4 +89,4 @@ A page passes only a file name. The plugin refuses anything that points outside 
 - **Large blobs are slow**, because every value travels between the page and Rust as JSON. Keep big files outside the database.
 - **The official SQL plugin** can be used in the same app for other databases. Do not open EzSync's file with it.
 
-See the [example app](../../examples/client-storage-tauri) and the [API reference](../api/client-storage-tauri.md).
+See the [example app](../../examples/tauri-plugin-ezsync) and the [API reference](../api/tauri-plugin-ezsync.md).
