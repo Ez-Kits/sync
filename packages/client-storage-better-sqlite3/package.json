@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json.schemastore.org/package",
+  "name": "@ez-kits/sync-client-storage-better-sqlite3",
+  "version": "0.0.0",
+  "description": "Native SQLite storage for EzSync in Node.js and Electron, on better-sqlite3",
+  "homepage": "https://github.com/Ez-Kits/sync/tree/main/packages/client-storage-better-sqlite3#readme",
+  "bugs": {
+    "url": "https://github.com/Ez-Kits/sync/issues"
+  },
+  "license": "MIT",
+  "author": "Ez Kits",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Ez-Kits/sync.git",
+    "directory": "packages/client-storage-better-sqlite3"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.mjs",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "vp pack",
+    "dev": "vp pack --watch",
+    "test": "vp test",
+    "test:types": "vp test run --typecheck.only",
+    "test:coverage": "vp test run --coverage",
+    "check": "vp check",
+    "prepublishOnly": "vp run build && node ../../scripts/copy-package-files.mjs"
+  },
+  "devDependencies": {
+    "@ez-kits/sync-client-core": "workspace:*",
+    "@ez-kits/sync-client-drizzle-adapter": "workspace:*",
+    "@types/better-sqlite3": "catalog:",
+    "@types/node": "catalog:",
+    "@typescript/native-preview": "catalog:",
+    "better-sqlite3": "catalog:",
+    "drizzle-orm": "catalog:",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
+  },
+  "peerDependencies": {
+    "@ez-kits/sync-client-core": "workspace:^",
+    "better-sqlite3": "catalog:"
+  }
+}

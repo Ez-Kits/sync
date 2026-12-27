@@ -59,7 +59,7 @@ Run `vp install` again after every pull from `main`: it also rebuilds the WASM a
 | `crates/ezsync`                                       | the native Rust client (rusqlite, tokio, Durable Object transport)               |
 | `crates/ezsync-conformance/scenarios`                 | JSON scenarios every runtime must pass                                           |
 | `packages/client-core`                                | the public TypeScript API, leader election, and the host the WASM engine runs on |
-| `packages/client-storage-*`                           | browser database engines in a worker                                             |
+| `packages/client-storage-*`                           | database engines: in a worker for browsers, `better-sqlite3` for Node.js         |
 | `packages/client-drizzle`, `client-typeorm`           | ORM adapters                                                                     |
 | `packages/client-firebase`, `sync-durable-object`     | sync backends                                                                    |
 | `packages/client-react`, `client-conflict-resolution` | React hooks, ready-made conflict policies                                        |

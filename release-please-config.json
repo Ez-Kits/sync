@@ -19,6 +19,7 @@
     "packages/client-drizzle": {},
     "packages/client-react": {},
     "packages/client-typeorm": {},
+    "packages/client-storage-better-sqlite3": {},
     "packages/client-storage-pglite": {},
     "packages/client-storage-sqlite-wasm": {},
     "packages/client-storage-sqljs": {},

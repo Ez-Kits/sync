@@ -11,11 +11,13 @@ catalog:
   "@sqlite.org/sqlite-wasm": 3.54.1-build1
   "@testing-library/dom": ^10.4.2
   "@testing-library/react": ^16.3.3
+  "@types/better-sqlite3": ^9.6.0
   "@types/node": ^24
   "@types/react": ^19.2.14
   "@types/react-dom": ^19.2.3
   "@types/sql.js": ^1.4.11
   "@typescript/native-preview": npm:typescript@^7.0.2
+  better-sqlite3: ^13.2.0
   binaryen: 123.0.0
   "@vitest/coverage-istanbul": 5.0.5
   drizzle-kit: 1.0.0-rc.5
