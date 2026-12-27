@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/package",
   "name": "@ez-kits/sync-client-storage-better-sqlite3",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Native SQLite storage for EzSync in Node.js and Electron, on better-sqlite3",
   "homepage": "https://github.com/Ez-Kits/sync/tree/main/packages/client-storage-better-sqlite3#readme",
   "bugs": {
