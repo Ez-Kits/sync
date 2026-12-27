@@ -1,4 +1,8 @@
-# Tauri
+---
+title: Tauri
+description: Keep the data of a Tauri app in a native SQLite file.
+demo: false
+---
 
 In a [Tauri](https://tauri.app) 2 app, EzSync runs in your windows as it does in browser tabs. The database is a native SQLite file that a [Tauri plugin](https://v2.tauri.app/develop/plugins/) opens and every window shares.
 
@@ -31,8 +35,7 @@ tauri::Builder::default()
 
 Your windows are allowed to use it:
 
-```json
-// src-tauri/capabilities/default.json
+```json file=src-tauri/capabilities/default.json
 {
   "identifier": "default",
   "windows": ["main"],
@@ -44,8 +47,7 @@ A window without this permission cannot reach the database. If your app has more
 
 ## Create the storage in the window
 
-```ts
-// db/client.ts
+```ts file=db/client.ts
 import { createSyncClient } from "@ez-kits/sync-client-core";
 import { createDrizzleSqliteDBAdapter } from "@ez-kits/sync-client-drizzle-adapter/sqlite";
 import { createTauriDBStorage } from "@ez-kits/sync-client-storage-tauri";
@@ -61,7 +63,7 @@ const dbAdapter = createDrizzleSqliteDBAdapter({ dbStorage, collections: [todosC
 export const client = createSyncClient({ collections: [todosCollection], dbAdapter });
 ```
 
-There is no worker file. `migrate` receives the engine and creates your tables, as in [Your database schema](database-schema.md).
+There is no worker file. `migrate` receives the engine and creates your tables, as in [Create your tables](database-schema.md).
 
 From here on nothing is specific to Tauri: collections, live queries, React hooks and sync adapters are the same as in a browser app.
 
@@ -93,4 +95,4 @@ A page passes only a file name. The plugin refuses anything that points outside 
 - **Large blobs are slow**, because every value travels between the page and Rust as JSON. Keep big files outside the database.
 - **The official SQL plugin** can be used in the same app for other databases. Do not open EzSync's file with it.
 
-See the [example app](../../examples/client-storage-tauri) and the [API reference](../api/client-storage-tauri.md).
+See the [example app](https://github.com/Ez-Kits/sync/tree/main/examples/client-storage-tauri) and the [API reference](../api/storage-tauri.md).

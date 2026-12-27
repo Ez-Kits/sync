@@ -1,4 +1,8 @@
-# Electron
+---
+title: Electron
+description: Share one native database between the windows of a desktop app.
+demo: false
+---
 
 In an Electron app, EzSync runs in your windows as it does in browser tabs. The database is a native SQLite file that the main process opens and every window shares.
 
@@ -18,8 +22,7 @@ better-sqlite3 does not need a rebuild for Electron.
 
 Call `serveElectronDBStorage` once, before you open a window:
 
-```ts
-// main.ts
+```ts file=main.ts
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import {
@@ -63,15 +66,13 @@ The preload script passes each window's connection to the main process. It works
 - **No preload script yet?** Point `preload` at the package's file, as above.
 - **Have one?** Import the entry in it, and let your bundler include it, because a sandboxed preload script cannot load packages:
 
-  ```ts
-  // preload.ts
+  ```ts file=preload.ts
   import "@ez-kits/sync-client-storage-electron/preload";
   ```
 
 ## Create the storage in the window
 
-```ts
-// renderer/client.ts
+```ts file=renderer/client.ts
 import { createSyncClient } from "@ez-kits/sync-client-core";
 import { createDrizzleSqliteDBAdapter } from "@ez-kits/sync-client-drizzle-adapter/sqlite";
 import { createElectronDBStorage } from "@ez-kits/sync-client-storage-electron";
@@ -126,4 +127,4 @@ A page chooses only its `key`. If your app uses more than one, `open` receives i
 - **Queries run in the main process.** better-sqlite3 is synchronous, so a very slow query also blocks menus and window handling.
 - **To sync without any window**, for example in a tray app, run the client in the main process with [`createBetterSqlite3DBStorage`](node-and-tests.md#keep-the-data-in-a-file). Do not open the same file from windows then.
 
-See the [example app](../../examples/client-storage-electron) and the [API reference](../api/client-storage-electron.md).
+See the [example app](https://github.com/Ez-Kits/sync/tree/main/examples/client-storage-electron) and the [API reference](../api/storage-electron.md).

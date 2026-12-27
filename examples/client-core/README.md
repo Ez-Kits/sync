@@ -1,6 +1,6 @@
 # Example: a custom sync adapter
 
-Sync between devices through your own REST API, with the adapter from [Writing a sync adapter](../../docs/extending/custom-sync-adapter.md). The dev server serves a small in-memory API, so nothing else needs to run.
+Sync between devices through your own REST API, with the adapter from [Writing a sync adapter](../../docs/backends/custom.md). The dev server serves a small in-memory API, so nothing else needs to run.
 
 Package: [`@ez-kits/sync-client-core`](../../packages/client-core)
 

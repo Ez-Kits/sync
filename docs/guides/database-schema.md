@@ -1,10 +1,14 @@
-# Your database schema
+---
+title: Create your tables
+description: Create the tables of your app, and change them later.
+buildsOn: [getting-started/quick-start]
+---
 
 There are two kinds of tables in the local database:
 
 | Tables                    | Who creates and upgrades them |
 | ------------------------- | ----------------------------- |
-| `ez_sync_*` (outbox, ...) | **EzSync**, automatically     |
+| `ez_sync_*` (outbox, ...) | **Ez Sync**, automatically     |
 | Your collection tables    | **You**                       |
 
 The ORM definitions (a Drizzle table, a TypeORM entity) tell the ORM what the table looks like. They do **not** create it. You create it with SQL.
@@ -13,8 +17,7 @@ The ORM definitions (a Drizzle table, a TypeORM entity) tell the ORM what the ta
 
 Run your migrations in the **storage worker**, inside the function you pass to `startDBStorageWorker`. That function runs only in the leader's worker, right after the engine opens and before any query from any tab.
 
-```ts
-// src/db/worker.ts
+```ts file=src/db/worker.ts
 import { startDBStorageWorker } from "@ez-kits/sync-client-core";
 import {
   openSqlJsEngine,
@@ -50,8 +53,7 @@ The worker runs `open` again every time a tab becomes leader: on each visit, and
 
 A simple pattern with a version number (SQLite):
 
-```ts
-// src/db/migrations.ts
+```ts file=src/db/migrations.ts
 import type { DBExecutor } from "@ez-kits/sync-client-core";
 
 const run = (sql: string) => ({ sql, params: [], method: "run" as const });
@@ -80,11 +82,12 @@ export async function migrate(db: DBExecutor): Promise<void> {
 
 On Postgres (PGlite) keep the version in a small table of your own instead of `PRAGMA user_version`, or use `ADD COLUMN IF NOT EXISTS`.
 
-> **Do not name your tables `ez_sync_*`.** That prefix belongs to EzSync.
+> [!WARNING]
+> **Do not name your tables `ez_sync_*`.** That prefix belongs to Ez Sync.
 
 ### Using drizzle-kit to write the SQL
 
-You can generate the SQL from your Drizzle schema with [drizzle-kit](https://orm.drizzle.team/docs/kit-overview) (`drizzle-kit generate`) and paste or import the generated statements into your migration steps. EzSync does not run drizzle-kit for you.
+You can generate the SQL from your Drizzle schema with [drizzle-kit](https://orm.drizzle.team/docs/kit-overview) (`drizzle-kit generate`) and paste or import the generated statements into your migration steps. Ez Sync does not run drizzle-kit for you.
 
 ### TypeORM
 
@@ -105,4 +108,4 @@ Checkpoints live in the database too, so a fresh database starts a full pull.
 
 ## Next
 
-- [Choosing a storage engine](storage-engines.md)
+- [Choose a storage engine](storage-engines.md)

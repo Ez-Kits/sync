@@ -14,7 +14,7 @@ const dbAdapter = createDrizzleSqliteDBAdapter({ dbStorage, collections });
 export const client = createSyncClient({
   collections,
   dbAdapter,
-  // The adapter from docs/extending/custom-sync-adapter.md, against the API in server/api.ts.
+  // The adapter from docs/backends/custom.md, against the API in server/api.ts.
   syncAdapter: createRestSyncAdapter({ baseUrl: "/api", collections, pollIntervalMs: 1000 }),
 });
 

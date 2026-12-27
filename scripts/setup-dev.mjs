@@ -25,7 +25,7 @@ const log = (message) => console.log(`\x1b[36m[ezsync setup]\x1b[0m ${message}`)
 function fail(message) {
   console.error(`\x1b[31m[ezsync setup]\x1b[0m ${message}`);
   console.error(
-    "Fix it and run `vp install` again, or skip this setup with EZSYNC_SKIP_SETUP=1 (see docs/contributing/development-flow.md).",
+    "Fix it and run `vp install` again, or skip this setup with EZSYNC_SKIP_SETUP=1 (see contributing/development-flow.md).",
   );
   process.exit(1);
 }

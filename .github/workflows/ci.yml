@@ -51,6 +51,24 @@ jobs:
       - run: vp run --filter './packages/*' build
       - run: vp check
       - run: vp test
+      # The docs job runs the live demos with these.
+      - run: |
+          mkdir packed
+          for dir in packages/*/; do (cd "$dir" && vp pm pack --pack-destination "$GITHUB_WORKSPACE/packed"); done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: packed
+          if-no-files-found: error
+
+  # Builds ez-kits.org with the docs of this change, and runs their live demos.
+  docs:
+    if: github.event_name == 'pull_request'
+    needs: check
+    uses: Ez-Kits/ez-kits/.github/workflows/check-library-docs.yml@main
+    with:
+      library: sync
+      packages: packages
 
   # Windows of a real Electron app sharing one native database.
   electron:

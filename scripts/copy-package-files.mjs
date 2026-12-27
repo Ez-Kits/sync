@@ -23,6 +23,8 @@ if (withDocs) {
   rmSync(join(packageDir, "docs"), { recursive: true, force: true });
   for (const entry of readdirSync(join(root, "docs"), { recursive: true })) {
     const file = posix.join("docs", entry.split(sep).join("/"));
+    // Not the live demos of ez-kits.org, nor its sidebar.
+    if (file.startsWith("docs/demos/") || !file.endsWith(".md")) continue;
     if (statSync(join(root, file)).isFile()) files.push(file);
   }
 }

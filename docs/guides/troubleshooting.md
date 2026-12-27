@@ -1,4 +1,8 @@
-# Troubleshooting
+---
+title: Fix common problems
+description: Find an error message or a symptom, and what to do about it.
+demo: false
+---
 
 Find your symptom or error name below.
 
@@ -29,7 +33,7 @@ A transaction stayed idle for longer than `transactionTimeoutMs` (10 seconds by 
 
 ### `LeaderChangedError` / `LeaderUnavailableError`
 
-The leader tab closed or crashed while a request was in flight, or could not be reached. Both are retriable. EzSync already retries local writes for you. If your own code calls `dbStorage.exec` / `transaction` directly, retry on these errors (both have `retriable: true`).
+The leader tab closed or crashed while a request was in flight, or could not be reached. Both are retriable. Ez Sync already retries local writes for you. If your own code calls `dbStorage.exec` / `transaction` directly, retry on these errors (both have `retriable: true`).
 
 ### `DBStorageClosedError`
 
@@ -41,7 +45,7 @@ The database was deleted with `client.destroy()` or `dbStorage.destroy()`, maybe
 
 ### `DBStorageDestroyUnsupportedError`
 
-`destroy()` needs the storage worker to know how to delete its database. Pass `{ open, destroy }` to `startDBStorageWorker`, with the storage package's `destroy...Database` function. See [Choosing a storage engine](storage-engines.md).
+`destroy()` needs the storage worker to know how to delete its database. Pass `{ open, destroy }` to `startDBStorageWorker`, with the storage package's `destroy...Database` function. See [Choose a storage engine](storage-engines.md).
 
 ### `PendingWritesError`
 
@@ -69,7 +73,7 @@ A Firebase collection config for a composite key has no `deserializeDeleteId`. A
 
 ### `no such table: todos` (or `relation "todos" does not exist`)
 
-Your table was never created. EzSync does not create application tables. Add a `CREATE TABLE IF NOT EXISTS` to the migrations you run in the storage worker; see [Your database schema](database-schema.md).
+Your table was never created. Ez Sync does not create application tables. Add a `CREATE TABLE IF NOT EXISTS` to the migrations you run in the storage worker; see [Create your tables](database-schema.md).
 
 ## Behaviour
 
@@ -80,7 +84,7 @@ Check, in order:
 1. `client.startSync()` was called.
 2. The status (`client.subscribeStatus`) is `syncing` in the leader tab, or `idle` in followers. `offline` means the browser thinks it is offline. `error` holds the cause.
 3. The writes go through `client.collections.*`. Writes made with the ORM directly are not synced.
-4. `onPushRejected` is not reporting refusals (security rules, signed-out user). See [Rejected writes](rejected-writes.md).
+4. `onPushRejected` is not reporting refusals (security rules, signed-out user). See [Handle refused writes](rejected-writes.md).
 5. A sync adapter is configured for that collection.
 
 ### Remote changes do not appear
@@ -88,7 +92,7 @@ Check, in order:
 1. Sync is running (see above).
 2. For Firestore with `buildPullQueryConstraints`: every write must set the field you order by (for example `updatedAt`), deletes included, and the composite index must exist.
 3. The pulled data contains the collection's primary key field. If not, add it in `deserializeCreate` / `deserializeUpdate`.
-4. The record does not have unpushed local writes. If it does, it is a conflict, and by default local wins. See [Conflict resolution](conflict-resolution.md).
+4. The record does not have unpushed local writes. If it does, it is a conflict, and by default local wins. See [Resolve conflicts](conflict-resolution.md).
 5. To force a full re-pull of a collection: `await client.saveCheckpoint("todos", undefined)`, then `stopSync()` and `startSync()`. A record with unpushed local writes keeps its local state until they are pushed.
 
 ### Only one tab syncs
@@ -106,7 +110,7 @@ This is by design. One tab, the **leader**, syncs for all of them. The others sh
 
 ### The app is slow with sql.js and a large database
 
-sql.js saves the **whole** database to IndexedDB after every commit, which costs more as the database grows. Switch to SQLite WASM; your queries stay the same. See [Choosing a storage engine](storage-engines.md).
+sql.js saves the **whole** database to IndexedDB after every commit, which costs more as the database grows. Switch to SQLite WASM; your queries stay the same. See [Choose a storage engine](storage-engines.md).
 
 ### The `.wasm` file fails to load
 
@@ -135,8 +139,8 @@ The storage worker script itself failed to load, for example because an import i
 
 ### Reset everything during development
 
-Close every tab of the app, then clear the site data in your browser's dev tools (Application → Storage → Clear site data). This deletes local data **including unpushed writes**.
+Close every tab of the app, then clear the site data in your browser's dev tools (Application, then Storage → Clear site data). This deletes local data **including unpushed writes**.
 
 ## Still stuck?
 
-Read [How EzSync works](how-it-works.md) for the mental model, or the [architecture decisions](../../architecture.md) for the exact guarantees.
+Read [How it works](../getting-started/concepts.md) for the mental model, or the [architecture decisions](https://github.com/Ez-Kits/sync/blob/main/architecture.md) for the exact guarantees.
