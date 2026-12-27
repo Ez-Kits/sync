@@ -1,6 +1,6 @@
 # EzSync documentation
 
-EzSync is a local-first sync library for TypeScript apps. Your app reads and writes a real SQL database **in the browser**, so it works offline and feels instant. EzSync remembers every local change, sends it to your backend when it can, and brings remote changes back in, across every open tab.
+EzSync is a local-first sync engine for TypeScript apps. Your app reads and writes data **in the browser**, so it works offline and feels instant. EzSync remembers every local change, sends it to your backend when it can, and brings remote changes back in, across every open tab.
 
 New here? Read the pages under **Start here** in order. It takes about 20 minutes to get a working app.
 
