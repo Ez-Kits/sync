@@ -1,6 +1,6 @@
 # EzSync
 
-EzSync is a modular, local-first sync library for TypeScript applications. Your app reads and writes a real SQL database in the browser, so it works offline and responds instantly. EzSync records every local change, pushes it to your backend when it can, and pulls remote changes back in, across every open tab.
+EzSync is a modular, local-first sync engine for TypeScript applications. Your app reads and writes data on the device, so it works offline and responds instantly. EzSync records every local change, pushes it to your backend when it can, and pulls remote changes back in, across every open tab.
 
 You pick each piece separately: the local database engine, the ORM you query it with, and the backend you sync to. The core depends on none of them.
 
