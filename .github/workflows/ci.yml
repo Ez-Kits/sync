@@ -65,11 +65,10 @@ jobs:
   docs:
     if: github.event_name == 'pull_request'
     needs: check
-    uses: Ez-Kits/ez-kits/.github/workflows/check-library-docs.yml@claude/project-thread-gjov2k
+    uses: Ez-Kits/ez-kits/.github/workflows/check-library-docs.yml@main
     with:
       library: sync
       packages: packages
-      site: claude/project-thread-gjov2k
 
   # Windows of a real Electron app sharing one native database.
   electron:
