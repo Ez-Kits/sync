@@ -13,7 +13,7 @@ Doing the background copying correctly is hard. What if the user closes the tab 
 
 ## What Ez Sync does
 
-- Gives you a **real SQL database in the browser** (SQLite or Postgres), saved between visits.
+- Keeps your data in a **local database in the browser** (SQLite or Postgres), saved between visits.
 - Lets you query it with an **ORM you already know** (Drizzle or TypeORM).
 - **Records every local write** in an "outbox" in the same transaction as the write itself, so no write is ever lost.
 - **Pushes** the outbox to your backend when online, and **pulls** remote changes in.

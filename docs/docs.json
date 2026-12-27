@@ -1,8 +1,8 @@
 {
   "name": "Sync",
-  "description": "A SQL database in the browser that works offline and syncs with your backend.",
+  "description": "A local-first sync engine: your app works offline and syncs with your backend.",
   "home": {
-    "headline": "A SQL database in the browser that syncs",
+    "headline": "A sync engine for apps that work offline",
     "highlights": [
       {
         "title": "Live queries in React",
