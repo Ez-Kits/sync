@@ -59,6 +59,8 @@
         "guides/collections-and-writes",
         "guides/reading-data",
         "guides/react",
+        "guides/electron",
+        "guides/tauri",
         "guides/database-schema",
         "guides/storage-engines",
         "guides/syncing",
@@ -97,6 +99,9 @@
         "api/storage-sqlite-wasm",
         "api/storage-wa-sqlite",
         "api/storage-pglite",
+        "api/storage-better-sqlite3",
+        "api/storage-electron",
+        "api/storage-tauri",
         "api/firebase",
         "api/durable-object",
         "api/conflict-resolution"

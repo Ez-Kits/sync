@@ -52,6 +52,8 @@ Release everything: file handles, locks, workers. In the browser, the **next lea
 
 ## Example: `node:sqlite` in Node.js
 
+For a native SQLite file you can use [`@ez-kits/sync-client-storage-better-sqlite3`](../api/storage-better-sqlite3.md). This example shows how to write such an engine yourself.
+
 Node 24+ ships a SQLite engine, `node:sqlite`. This engine wraps it:
 
 ```ts file=src/node-sqlite-engine.ts

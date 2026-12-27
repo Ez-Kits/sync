@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.4.1](https://github.com/Ez-Kits/sync/compare/sync-client-react-v0.4.0...sync-client-react-v0.4.1) (2026-12-27)
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @ez-kits/sync-client-core bumped to 0.5.1
+  * devDependencies
+    * @ez-kits/sync-client-storage-sqljs bumped to 0.1.3
+
 ## [0.4.0](https://github.com/Ez-Kits/sync/compare/sync-client-react-v0.3.1...sync-client-react-v0.4.0) (2026-12-26)
 
 
