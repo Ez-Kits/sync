@@ -1,8 +1,8 @@
 {
   "$schema": "https://json.schemastore.org/package",
   "name": "@ez-kits/sync-client-core",
-  "version": "0.5.0",
-  "description": "EzSync, a local-first sync engine: the client runtime and its contracts",
+  "version": "0.5.1",
+  "description": "Local-first sync client for EzSync",
   "homepage": "https://github.com/Ez-Kits/sync/tree/main/packages/client-core#readme",
   "bugs": {
     "url": "https://github.com/Ez-Kits/sync/issues"

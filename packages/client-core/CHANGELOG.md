@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.1](https://github.com/Ez-Kits/sync/compare/sync-client-core-v0.5.0...sync-client-core-v0.5.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **client-core:** describe ezsync as a sync engine ([#50](https://github.com/Ez-Kits/sync/issues/50)) ([1f19d1a](https://github.com/Ez-Kits/sync/commit/1f19d1aaa00b74dae67f42b10c4b795fecff3328))
+
 ## [0.5.0](https://github.com/Ez-Kits/sync/compare/sync-client-core-v0.4.1...sync-client-core-v0.5.0) (2026-12-26)
 
 
