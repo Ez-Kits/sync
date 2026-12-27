@@ -10,6 +10,7 @@ export default defineConfig({
       "./packages/client-firebase",
       "./packages/client-conflict-resolution",
       "./packages/client-storage-better-sqlite3",
+      "./packages/client-storage-electron",
       "./packages/client-storage-sqljs",
       "./packages/client-storage-pglite",
       "./packages/client-storage-sqlite-wasm",

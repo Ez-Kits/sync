@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- 'wasm-unsafe-eval' lets the page load the sync engine. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'"
+    />
+    <title>EzSync: Electron</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Todos on Electron</h1>
+      <p class="hint">Saved to a native SQLite file that every window shares.</p>
+      <p class="hint" id="role"></p>
+      <form id="new-todo">
+        <input name="title" aria-label="New todo" placeholder="What needs doing?" required />
+        <button>Add</button>
+      </form>
+      <ul id="todos"></ul>
+      <button id="new-window">Open another window</button>
+      <button id="destroy">Delete the local database</button>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

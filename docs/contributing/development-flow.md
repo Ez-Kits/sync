@@ -52,20 +52,20 @@ Run `vp install` again after every pull from `main`: it also rebuilds the WASM a
 
 ## 3. Find your way around
 
-| Path                                                  | What lives there                                                                 |
-| ----------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `crates/ezsync-core`                                  | every sync rule, with no I/O; `no_std`. Start with `crates/README.md`            |
-| `crates/ezsync-wasm`                                  | the browser bindings, and their tests on sql.js and PGlite                       |
-| `crates/ezsync`                                       | the native Rust client (rusqlite, tokio, Durable Object transport)               |
-| `crates/ezsync-conformance/scenarios`                 | JSON scenarios every runtime must pass                                           |
-| `packages/client-core`                                | the public TypeScript API, leader election, and the host the WASM engine runs on |
-| `packages/client-storage-*`                           | database engines: in a worker for browsers, `better-sqlite3` for Node.js         |
-| `packages/client-drizzle`, `client-typeorm`           | ORM adapters                                                                     |
-| `packages/client-firebase`, `sync-durable-object`     | sync backends                                                                    |
-| `packages/client-react`, `client-conflict-resolution` | React hooks, ready-made conflict policies                                        |
-| `examples/`                                           | todo apps that use the packages from the workspace                               |
-| `docs/`                                               | user docs; `architecture.md` holds the design decisions (ADRs)                   |
-| `scripts/`                                            | WASM build and size check, benchmark, test fixtures                              |
+| Path                                                  | What lives there                                                                   |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `crates/ezsync-core`                                  | every sync rule, with no I/O; `no_std`. Start with `crates/README.md`              |
+| `crates/ezsync-wasm`                                  | the browser bindings, and their tests on sql.js and PGlite                         |
+| `crates/ezsync`                                       | the native Rust client (rusqlite, tokio, Durable Object transport)                 |
+| `crates/ezsync-conformance/scenarios`                 | JSON scenarios every runtime must pass                                             |
+| `packages/client-core`                                | the public TypeScript API, leader election, and the host the WASM engine runs on   |
+| `packages/client-storage-*`                           | database engines: in a worker for browsers, native SQLite for Node.js and Electron |
+| `packages/client-drizzle`, `client-typeorm`           | ORM adapters                                                                       |
+| `packages/client-firebase`, `sync-durable-object`     | sync backends                                                                      |
+| `packages/client-react`, `client-conflict-resolution` | React hooks, ready-made conflict policies                                          |
+| `examples/`                                           | todo apps that use the packages from the workspace                                 |
+| `docs/`                                               | user docs; `architecture.md` holds the design decisions (ADRs)                     |
+| `scripts/`                                            | WASM build and size check, benchmark, test fixtures                                |
 
 ## 4. Make a change
 
@@ -122,6 +122,7 @@ Things to know:
 - **Change behaviour, add a scenario.** Add or change a JSON file in `crates/ezsync-conformance/scenarios` in the same PR. Change an existing scenario only when the behaviour is meant to change.
 - **Mind the speed.** Sync must stay as fast as the last release. For changes on the write or pull path, compare with `main` using `vp node scripts/bench/sync-bench.mjs <repo root> sqlite|postgres <runs>`, and put the numbers in the PR.
 - **The Durable Object end-to-end test** needs built packages: `vp run --filter './packages/*' build`, then `vp run test:native` in `packages/sync-durable-object`. It starts `wrangler dev` and the native example.
+- **The Electron end-to-end test** needs built packages too: run `vp run test:e2e` in `packages/client-storage-electron`. It opens real windows, so on Linux without a display put `xvfb-run -a` in front of `node tests-e2e/run.ts`. The first run downloads Electron.
 
 ## 5. Open a pull request
 
