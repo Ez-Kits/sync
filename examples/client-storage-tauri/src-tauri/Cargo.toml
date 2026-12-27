@@ -1,5 +1,5 @@
 [package]
-name = "example-tauri-plugin-ezsync"
+name = "example-client-storage-tauri"
 version = "0.0.0"
 edition = "2021"
 publish = false
@@ -7,7 +7,7 @@ publish = false
 [dependencies]
 tauri = { version = "2", features = [] }
 # In your app: tauri-plugin-ezsync = "0.1"
-tauri-plugin-ezsync = { path = "../../../packages/tauri-plugin-ezsync" }
+tauri-plugin-ezsync = { path = "../../../packages/client-storage-tauri" }
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

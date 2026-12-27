@@ -144,10 +144,10 @@ jobs:
             cargo publish -p "$crate"
           done
 
-  # The Rust half of packages/tauri-plugin-ezsync; `publish` stages the npm half.
+  # The Rust half of packages/client-storage-tauri; `publish` stages the npm half.
   publish-tauri-plugin:
     needs: release-please
-    if: needs.release-please.outputs.releases_created == 'true' && contains(fromJSON(needs.release-please.outputs.paths_released), 'packages/tauri-plugin-ezsync')
+    if: needs.release-please.outputs.releases_created == 'true' && contains(fromJSON(needs.release-please.outputs.paths_released), 'packages/client-storage-tauri')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -157,7 +157,7 @@ jobs:
       CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
     defaults:
       run:
-        working-directory: packages/tauri-plugin-ezsync
+        working-directory: packages/client-storage-tauri
     steps:
       - uses: actions/checkout@v7.0.1
       # Tauri builds against the system's webview.

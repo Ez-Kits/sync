@@ -28,7 +28,7 @@
     "packages/client-conflict-resolution": {},
     "packages/client-firebase": {},
     "packages/sync-durable-object": {},
-    "packages/tauri-plugin-ezsync": {
+    "packages/client-storage-tauri": {
       "extra-files": [
         { "type": "generic", "path": "Cargo.toml" },
         {

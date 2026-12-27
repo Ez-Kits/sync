@@ -10,11 +10,11 @@ With the Tauri CLI 2.12 or newer, run this in your app's folder:
 
 ```bash
 npm run tauri add ezsync
-npm install @ez-kits/tauri-plugin-ezsync @ez-kits/sync-client-core \
+npm install @ez-kits/sync-client-storage-tauri @ez-kits/sync-client-core \
   @ez-kits/sync-client-drizzle-adapter drizzle-orm@1.0.0-rc.5
 ```
 
-`tauri add` installs the Rust crate, registers the plugin and adds its permission to your capability. It installs JavaScript packages only for Tauri's official plugins, so you install `@ez-kits/tauri-plugin-ezsync` yourself.
+`tauri add` installs the Rust crate, registers the plugin and adds its permission to your capability. It installs JavaScript packages only for Tauri's official plugins, so you install `@ez-kits/sync-client-storage-tauri` yourself.
 
 ## Check the setup
 
@@ -48,7 +48,7 @@ A window without this permission cannot reach the database. If your app has more
 // db/client.ts
 import { createSyncClient } from "@ez-kits/sync-client-core";
 import { createDrizzleSqliteDBAdapter } from "@ez-kits/sync-client-drizzle-adapter/sqlite";
-import { createTauriDBStorage } from "@ez-kits/tauri-plugin-ezsync";
+import { createTauriDBStorage } from "@ez-kits/sync-client-storage-tauri";
 import { todosCollection } from "./collections";
 import { migrate } from "./migrations";
 
@@ -93,4 +93,4 @@ A page passes only a file name. The plugin refuses anything that points outside 
 - **Large blobs are slow**, because every value travels between the page and Rust as JSON. Keep big files outside the database.
 - **The official SQL plugin** can be used in the same app for other databases. Do not open EzSync's file with it.
 
-See the [example app](../../examples/tauri-plugin-ezsync) and the [API reference](../api/tauri-plugin-ezsync.md).
+See the [example app](../../examples/client-storage-tauri) and the [API reference](../api/client-storage-tauri.md).

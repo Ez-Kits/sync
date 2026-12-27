@@ -1,9 +1,9 @@
-# `@ez-kits/tauri-plugin-ezsync`
+# `@ez-kits/sync-client-storage-tauri`
 
 A native SQLite file in a Tauri 2 app, shared by the app's windows. This is the JavaScript half of the Tauri plugin `tauri-plugin-ezsync`. Dialect: `sqlite`.
 
 ```bash
-npm install @ez-kits/tauri-plugin-ezsync
+npm install @ez-kits/sync-client-storage-tauri
 cargo add tauri-plugin-ezsync --manifest-path src-tauri/Cargo.toml
 ```
 

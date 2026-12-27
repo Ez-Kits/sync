@@ -1,5 +1,5 @@
 {
-  "name": "example-tauri-plugin-ezsync",
+  "name": "example-client-storage-tauri",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -12,7 +12,7 @@
   "dependencies": {
     "@ez-kits/sync-client-core": "workspace:*",
     "@ez-kits/sync-client-drizzle-adapter": "workspace:*",
-    "@ez-kits/tauri-plugin-ezsync": "workspace:*",
+    "@ez-kits/sync-client-storage-tauri": "workspace:*",
     "@tauri-apps/api": "catalog:",
     "drizzle-orm": "catalog:"
   },

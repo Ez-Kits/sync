@@ -16,7 +16,7 @@ With the Tauri CLI 2.12 or newer:
 
 ```sh
 npm run tauri add ezsync
-npm install @ez-kits/tauri-plugin-ezsync
+npm install @ez-kits/sync-client-storage-tauri
 ```
 
 `tauri add` installs the Rust crate, registers the plugin and adds the `ezsync:default` permission to your capability. It installs JavaScript packages only for the official plugins, so the second command is needed.
@@ -26,7 +26,7 @@ npm install @ez-kits/tauri-plugin-ezsync
 
 ```sh
 cargo add tauri-plugin-ezsync --manifest-path src-tauri/Cargo.toml
-npm install @ez-kits/tauri-plugin-ezsync
+npm install @ez-kits/sync-client-storage-tauri
 ```
 
 Register the plugin:
@@ -57,7 +57,7 @@ If your app has more than one window, list them all under `windows` in the capab
 Create the storage in the page with the JavaScript guest bindings:
 
 ```ts
-import { createTauriDBStorage } from "@ez-kits/tauri-plugin-ezsync";
+import { createTauriDBStorage } from "@ez-kits/sync-client-storage-tauri";
 
 const dbStorage = createTauriDBStorage({ filename: "my-app.db", migrate });
 ```

@@ -712,7 +712,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "example-tauri-plugin-ezsync"
+name = "example-client-storage-tauri"
 version = "0.0.0"
 dependencies = [
  "tauri",

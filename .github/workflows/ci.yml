@@ -99,7 +99,7 @@ jobs:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: packages/tauri-plugin-ezsync
+          workspaces: packages/client-storage-tauri
       - uses: actions/download-artifact@v4
         with:
           name: wasm-core
@@ -111,13 +111,13 @@ jobs:
       - run: vp run --filter './packages/*' build
       # Before clippy and the tests: the test app embeds the page this builds.
       - run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} node tests-e2e/run.ts
-        working-directory: packages/tauri-plugin-ezsync
+        working-directory: packages/client-storage-tauri
       - run: |
           cargo fmt --all --check
           cargo clippy --workspace --all-targets -- -D warnings
           cargo test --workspace
           cargo publish --dry-run
-        working-directory: packages/tauri-plugin-ezsync
+        working-directory: packages/client-storage-tauri
 
   rust:
     needs: wasm
