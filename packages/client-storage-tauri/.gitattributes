@@ -1,0 +1,3 @@
+# The build script writes these with LF. Checked out with CRLF on Windows, every build would
+# leave them changed.
+permissions/** text eol=lf
