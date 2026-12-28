@@ -118,7 +118,8 @@ jobs:
         run: |
           simulator=$(xcrun simctl list devices available --json |
             jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))][-1].udid')
-          xcodebuild test -scheme EzSync -destination "id=$simulator" -quiet
+          # Xcode puts the tests of a package with several products in a scheme of their own.
+          xcodebuild test -scheme EzSync-Package -destination "id=$simulator" -quiet
           echo "simulator=$simulator" >>"$GITHUB_ENV"
       - name: Build the example app
         working-directory: examples/ios
