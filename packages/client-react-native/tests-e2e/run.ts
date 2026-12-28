@@ -49,8 +49,8 @@ async function result(command: string, ...args: string[]): Promise<string> {
   try {
     for await (const line of createInterface(log.stdout)) {
       console.log(line);
-      const found = /EZSYNC CHECKS (PASSED|FAILED.*)/.exec(line);
-      if (found) return found[1];
+      const found = /EZSYNC CHECKS (PASSED|FAILED.*)|(FATAL EXCEPTION.*)/.exec(line);
+      if (found) return found[1] ?? found[2];
     }
     return "no result";
   } finally {

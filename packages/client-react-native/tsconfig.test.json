@@ -4,7 +4,7 @@
     "noEmit": true,
     "declaration": false,
     "emitDeclarationOnly": false,
-    "lib": ["es2023", "DOM"],
+    "lib": ["es2022", "DOM"],
     "types": ["node", "react-native"]
   },
   "include": ["src", "tests", "tests-e2e/checks.ts"]

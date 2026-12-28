@@ -1,7 +1,8 @@
 {
   "compilerOptions": {
     "target": "esnext",
-    "lib": ["es2023"],
+    // Hermes lacks parts of later versions, such as `toSorted`.
+    "lib": ["es2022"],
     "moduleDetection": "force",
     "module": "esnext",
     "moduleResolution": "bundler",

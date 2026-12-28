@@ -30,7 +30,7 @@ export default function App() {
       <Text>{waiting === 0 ? "Everything is synced" : `${waiting} waiting to sync`}</Text>
       {error && <Text>{error.message}</Text>}
       <FlatList
-        data={data.toSorted((a, b) => b.updatedAt - a.updatedAt)}
+        data={[...data].sort((a, b) => b.updatedAt - a.updatedAt)}
         keyExtractor={(todo) => todo.id}
         renderItem={({ item: { id, title, completed } }) => (
           <View style={styles.row}>
