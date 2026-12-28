@@ -1,6 +1,6 @@
 name: Mobile
 
-# The Swift and Kotlin libraries, and the engine inside them. macOS runners only for these.
+# The Swift, Kotlin and React Native libraries, and the engine inside them. macOS runners only for these.
 on:
   pull_request:
     paths:
@@ -10,6 +10,8 @@ on:
       - "crates/**"
       - "examples/android/**"
       - "examples/ios/**"
+      - "examples/react-native/**"
+      - "packages/client-react-native/**"
       - "packages/sync-durable-object/tests-native/**"
 
 permissions:
@@ -50,7 +52,7 @@ jobs:
           node packages/sync-durable-object/tests-native/with-server.ts crates/ezsync-mobile/swift
           swift test -Xlinker "-L$GITHUB_WORKSPACE/target/debug"
 
-  # The Android library on an emulator, and the example app.
+  # The Android and React Native libraries on an emulator, and the example apps.
   android:
     runs-on: ubuntu-24.04
     steps:
@@ -78,6 +80,12 @@ jobs:
           done
       - run: ./gradlew :app:assembleRelease
         working-directory: examples/android
+      - uses: voidzero-dev/setup-vp@v1.22.0
+        with:
+          node-version: "24"
+          cache: true
+      - run: vp run build
+        working-directory: packages/client-react-native
       - name: Let the emulator use the processor's virtualization
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -88,9 +96,11 @@ jobs:
           api-level: 34
           arch: x86_64
           working-directory: crates/ezsync-mobile/android
-          script: ./gradlew :library:connectedDebugAndroidTest
+          script: |
+            ./gradlew :library:connectedDebugAndroidTest
+            node ../../../packages/client-react-native/tests-e2e/run.ts android
 
-  # The Swift package on macOS and in the iPhone simulator, and the example app.
+  # The Swift package on macOS, it and React Native in the iPhone simulator, and the example apps.
   ios:
     runs-on: macos-26
     steps:
@@ -109,9 +119,21 @@ jobs:
           simulator=$(xcrun simctl list devices available --json |
             jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))][-1].udid')
           xcodebuild test -scheme EzSync -destination "id=$simulator" -quiet
+          echo "simulator=$simulator" >>"$GITHUB_ENV"
       - name: Build the example app
         working-directory: examples/ios
         run: |
           brew install xcodegen
           xcodegen
           xcodebuild build -project Todos.xcodeproj -scheme Todos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO -quiet
+      - uses: voidzero-dev/setup-vp@v1.22.0
+        with:
+          node-version: "24"
+          cache: true
+      - run: vp run build
+        working-directory: packages/client-react-native
+      - name: Test React Native in the iPhone simulator
+        working-directory: packages/client-react-native
+        run: |
+          xcrun simctl bootstatus "$simulator" -b
+          node tests-e2e/run.ts ios

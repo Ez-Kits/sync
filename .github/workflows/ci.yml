@@ -171,3 +171,6 @@ jobs:
       - run: vp run --filter './packages/*' build
       - run: vp run test:native
         working-directory: packages/sync-durable-object
+      # The React Native package on the same engine as in its apps.
+      - run: vp run test:native
+        working-directory: packages/client-react-native
