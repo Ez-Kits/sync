@@ -115,6 +115,20 @@ Trusted publishing only works for crates that already exist, so the first releas
 2. After the first release, on crates.io open each of the four crates, then **Settings → Trusted Publishing**, and add the GitHub repository `Ez-Kits/sync` with the workflow `release.yml`.
 3. Delete the `CARGO_REGISTRY_TOKEN` secret and revoke the token. Later releases use trusted publishing only.
 
+### 8. Publish the mobile libraries
+
+The iOS and Android libraries wrap the crates, so they release with them, under the same version:
+
+- The `publish-swift` job builds the engine for iPhone, simulator and Mac, adds it to the GitHub release `ezsync-v<version>`, and tags the Swift package as `<version>`. The tag points to a commit that holds only the package. The version is live as soon as the job passes.
+- The `publish-android` job uploads `org.ez-kits:ezsync-client` and `org.ez-kits:ezsync-android` to Maven Central. A maintainer then publishes the upload on [central.sonatype.com](https://central.sonatype.com/publishing/deployments). A published version can never be changed or removed. Without its secrets, the job warns and publishes nothing.
+
+#### One-time setup for Maven Central
+
+1. Sign in to [central.sonatype.com](https://central.sonatype.com), add the namespace `org.ez-kits`, and prove that you own `ez-kits.org` with the DNS record it shows.
+2. Generate a user token there. Save its two parts as the repository secrets `MAVEN_CENTRAL_USERNAME` and `MAVEN_CENTRAL_PASSWORD`.
+3. Make a signing key with `gpg --full-generate-key`, and send its public half to a key server with `gpg --keyserver keyserver.ubuntu.com --send-keys <id>`.
+4. Save `gpg --export-secret-keys --armor <id>` as `MAVEN_SIGNING_KEY`, and the key's password as `MAVEN_SIGNING_PASSWORD`.
+
 ## Hotfixes
 
 A hotfix uses the same flow, just faster:

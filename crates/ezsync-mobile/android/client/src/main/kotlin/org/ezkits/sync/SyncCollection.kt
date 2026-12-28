@@ -1,0 +1,39 @@
+package org.ezkits.sync
+
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.serializer
+
+/** Every field is written, also one at its default: a missing field would keep its old value. */
+internal val rowJson = Json {
+    encodeDefaults = true
+    ignoreUnknownKeys = true
+}
+
+/**
+ * A synced collection and the type of its rows. Make one with [syncCollection].
+ *
+ * @property name The collection's name, as the server knows it.
+ * @property key The fields of the primary key: one, or several for a composite key.
+ */
+public class SyncCollection<T : Any>(
+    public val name: String,
+    internal val serializer: KSerializer<T>,
+    public val key: List<String> = listOf("id"),
+) {
+    internal fun encode(row: T): String = rowJson.encodeToString(serializer, row)
+
+    internal fun decode(row: JsonObject): T = rowJson.decodeFromJsonElement(serializer, row)
+}
+
+/**
+ * A synced collection of a `@Serializable` type.
+ *
+ * ```
+ * val todos = syncCollection<Todo>("todos")
+ * val members = syncCollection<Member>("members", "groupId", "userId") // a composite key
+ * ```
+ */
+public inline fun <reified T : Any> syncCollection(name: String, vararg key: String): SyncCollection<T> =
+    SyncCollection(name, serializer<T>(), key.toList().ifEmpty { listOf("id") })

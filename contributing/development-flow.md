@@ -57,6 +57,7 @@ Run `vp install` again after every pull from `main`: it also rebuilds the WASM a
 | `crates/ezsync-core`                                  | every sync rule, with no I/O; `no_std`. Start with `crates/README.md`              |
 | `crates/ezsync-wasm`                                  | the browser bindings, and their tests on sql.js and PGlite                         |
 | `crates/ezsync`                                       | the native Rust client (rusqlite, tokio, Durable Object transport)                 |
+| `crates/ezsync-mobile`                                | the iOS and Android libraries, and the bridge between them and `crates/ezsync`     |
 | `packages/client-storage-tauri`                       | the Tauri plugin: its Rust crate in `src`, its npm package in `guest-js`           |
 | `crates/ezsync-conformance/scenarios`                 | JSON scenarios every runtime must pass                                             |
 | `packages/client-core`                                | the public TypeScript API, leader election, and the host the WASM engine runs on   |
@@ -126,6 +127,8 @@ Things to know:
 - **The Electron end-to-end test** needs built packages too: run `vp run test:e2e` in `packages/client-storage-electron`. It opens real windows, so on Linux without a display put `xvfb-run -a` in front of `node tests-e2e/run.ts`. The first run downloads Electron.
 - **The Tauri end-to-end test** works the same way: `vp run test:e2e` in `packages/client-storage-tauri`. It compiles the plugin, which needs [Tauri's prerequisites](https://v2.tauri.app/start/prerequisites/). For a change to its Rust code, also run `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace` in that folder, which is a Cargo workspace of its own.
 
+- **The mobile libraries** wrap the native client, so a change to its API reaches them too. Test them as [their README](../crates/ezsync-mobile/README.md) says. You need a JDK for Kotlin, and a Mac or a Swift toolchain for Swift. The Android library itself also needs the Android SDK and `cargo-ndk`.
+
 ## 5. Open a pull request
 
 1. Push your branch: `git push -u origin fix/queue-ordering`.
@@ -133,13 +136,14 @@ Things to know:
 3. In the description, say what changed, why, how you tested it, and link the issue. For a breaking change, say what users must do.
 4. Wait for CI:
 
-   | Job        | What it runs                                                                                    |
-   | ---------- | ----------------------------------------------------------------------------------------------- |
-   | `wasm`     | builds the WASM core once and reports its size                                                  |
-   | `check`    | builds packages, `vp check`, `vp test`                                                          |
-   | `rust`     | fmt, clippy, tests, coverage, `cargo publish --dry-run`, WASM tests, native Durable Object test |
-   | `docs`     | builds ez-kits.org with your docs, and runs the live demos with your packages                   |
-   | `PR title` | the title is a Conventional Commit                                                              |
+   | Job        | What it runs                                                                                                                                                   |
+   | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+   | `wasm`     | builds the WASM core once and reports its size                                                                                                                 |
+   | `check`    | builds packages, `vp check`, `vp test`                                                                                                                         |
+   | `rust`     | fmt, clippy, tests, coverage, `cargo publish --dry-run`, WASM tests, native Durable Object test                                                                |
+   | `Mobile`   | only for changes to `crates/` or the mobile examples: the Swift and Kotlin libraries against the real Durable Object, an Android emulator, an iPhone simulator |
+   | `docs`     | builds ez-kits.org with your docs, and runs the live demos with your packages                                                                                  |
+   | `PR title` | the title is a Conventional Commit                                                                                                                             |
 
 5. Fix what fails and push new commits. Do not force-push a branch that is under review.
 

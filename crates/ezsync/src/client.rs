@@ -272,6 +272,20 @@ impl Observer for Reports {
     }
 }
 
+/// What a route syncs with.
+enum Backend {
+    Custom(Rc<dyn Transport>),
+    #[cfg(feature = "durable-object")]
+    DurableObject(crate::DurableObject),
+}
+
+/// Collections with a backend of their own.
+struct Route {
+    collections: Vec<String>,
+    backend: Backend,
+    revisioned: bool,
+}
+
 /// Configures and opens a [`Client`].
 #[derive(Default)]
 pub struct ClientBuilder {
@@ -281,6 +295,7 @@ pub struct ClientBuilder {
     #[cfg(feature = "durable-object")]
     durable_object: Option<crate::DurableObject>,
     revisioned: bool,
+    routes: Vec<Route>,
     resolver: Option<Box<ResolverFn>>,
 }
 
@@ -306,7 +321,8 @@ impl ClientBuilder {
         self
     }
 
-    /// Sync every collection through `transport`. Without one, the client is local only.
+    /// Sync every collection without a backend of its own ([`ClientBuilder::transport_for`])
+    /// through `transport`. Without any, the client is local only.
     pub fn transport(mut self, transport: impl Transport + 'static) -> ClientBuilder {
         self.transport = Some(Rc::new(transport));
         self
@@ -327,6 +343,41 @@ impl ClientBuilder {
         self
     }
 
+    /// Sync these collections through a transport of their own. `revisioned` says whether it
+    /// keeps record revisions (ADR-20). Collections that no transport syncs stay on the device.
+    pub fn transport_for<S: Into<String>>(
+        self,
+        collections: impl IntoIterator<Item = S>,
+        transport: impl Transport + 'static,
+        revisioned: bool,
+    ) -> ClientBuilder {
+        self.route(collections, Backend::Custom(Rc::new(transport)), revisioned)
+    }
+
+    /// Sync these collections with a Durable Object of their own.
+    #[cfg(feature = "durable-object")]
+    pub fn durable_object_for<S: Into<String>>(
+        self,
+        collections: impl IntoIterator<Item = S>,
+        durable_object: crate::DurableObject,
+    ) -> ClientBuilder {
+        self.route(collections, Backend::DurableObject(durable_object), true)
+    }
+
+    fn route<S: Into<String>>(
+        mut self,
+        collections: impl IntoIterator<Item = S>,
+        backend: Backend,
+        revisioned: bool,
+    ) -> ClientBuilder {
+        self.routes.push(Route {
+            collections: collections.into_iter().map(Into::into).collect(),
+            backend,
+            revisioned,
+        });
+        self
+    }
+
     /// Decide remote changes to records with local writes not yet pushed. Without one, local
     /// writes win. An error fails the pulled batch, which is pulled again later.
     pub fn resolver(
@@ -337,22 +388,79 @@ impl ClientBuilder {
         self
     }
 
-    /// The transport: a Durable Object's, or the one given.
-    fn take_transport(&mut self) -> Option<Rc<dyn Transport>> {
+    /// The backend of the collections without one of their own.
+    fn take_backend(&mut self) -> Option<Backend> {
         #[cfg(feature = "durable-object")]
         if let Some(durable_object) = self.durable_object.take() {
-            return Some(Rc::new(crate::durable_object::DurableObjectTransport::new(
-                durable_object,
-                self.keys.clone(),
-            )));
+            return Some(Backend::DurableObject(durable_object));
         }
-        self.transport.take()
+        self.transport.take().map(Backend::Custom)
+    }
+
+    /// A channel per backend, each collection in one at most.
+    fn take_channels(&mut self) -> Result<Vec<ChannelConfig>, Error> {
+        let mut routes = std::mem::take(&mut self.routes);
+        let mut left: Vec<String> = self
+            .keys
+            .iter()
+            .map(|keys| keys.collection.clone())
+            .collect();
+        for name in routes.iter().flat_map(|route| &route.collections) {
+            if !self.keys.iter().any(|keys| keys.collection == *name) {
+                return Err(Error(format!(
+                    "ez_sync: \"{name}\" has a server but is not a collection of this client"
+                )));
+            }
+            let Some(index) = left.iter().position(|collection| collection == name) else {
+                return Err(Error(format!(
+                    "ez_sync: \"{name}\" has two servers; give each collection one"
+                )));
+            };
+            left.remove(index);
+        }
+        let mut names: Vec<String> = routes
+            .iter()
+            .map(|route| route.collections.join(","))
+            .collect();
+        if let Some(backend) = self.take_backend() {
+            names.push("global".into());
+            routes.push(Route {
+                collections: left,
+                backend,
+                revisioned: self.revisioned,
+            });
+        }
+        Ok(names
+            .into_iter()
+            .zip(routes)
+            .filter(|(_, route)| !route.collections.is_empty())
+            .map(|(name, route)| ChannelConfig {
+                name,
+                revisioned: match route.revisioned {
+                    true => route.collections.clone(),
+                    false => Vec::new(),
+                },
+                transport: match route.backend {
+                    Backend::Custom(transport) => transport,
+                    #[cfg(feature = "durable-object")]
+                    Backend::DurableObject(durable_object) => {
+                        let keys = self.keys.iter();
+                        let keys = keys.filter(|keys| route.collections.contains(&keys.collection));
+                        Rc::new(crate::durable_object::DurableObjectTransport::new(
+                            durable_object,
+                            keys.cloned().collect(),
+                        ))
+                    }
+                },
+                collections: route.collections,
+            })
+            .collect())
     }
 
     /// Open the database, create the tables when missing, and return the client, not syncing
     /// yet ([`Client::start`]).
     pub async fn build(mut self) -> Result<Client, Error> {
-        let transport = self.take_transport();
+        let channels = self.take_channels()?;
         for keys in &self.keys {
             keys.fields()?;
         }
@@ -373,19 +481,11 @@ impl ClientBuilder {
             pull: RefCell::new(PullStates::new(collections.clone())),
             db: db.clone(),
         });
-        let synced = transport.is_some();
-        let channels = transport
-            .map(|transport| ChannelConfig {
-                name: "global".into(),
-                collections: collections.clone(),
-                revisioned: match self.revisioned {
-                    true => collections.clone(),
-                    false => Vec::new(),
-                },
-                transport,
-            })
-            .into_iter()
+        let synced: Vec<String> = channels
+            .iter()
+            .flat_map(|channel| channel.collections.clone())
             .collect();
+        let channel_count = channels.len();
         let engine = Engine::new(EngineConfig {
             host: Rc::new(TokioHost(db.clone())),
             db: Rc::new(Db(db.clone())),
@@ -401,6 +501,15 @@ impl ClientBuilder {
             channels,
         });
         engine.initialize().await?;
+        // What an earlier run pulled can be shown before the first pull of this one.
+        let mut pulled = Vec::new();
+        for collection in &synced {
+            let (store, sql) = (engine.store(), Db(db.clone()));
+            if store.checkpoint(&sql, collection).await?.is_some() {
+                pulled.push(collection.as_str());
+            }
+        }
+        reports.pull.borrow_mut().mark_checkpointed(&pulled);
         Ok(Client {
             inner: Rc::new(Inner {
                 db,
@@ -409,6 +518,7 @@ impl ClientBuilder {
                 reports,
                 collections,
                 synced,
+                channel_count,
                 running: Cell::new(false),
             }),
         })
@@ -421,8 +531,25 @@ struct Inner {
     events: broadcast::Sender<SyncEvent>,
     reports: Rc<Reports>,
     collections: Vec<String>,
-    synced: bool,
+    /// The collections with a transport.
+    synced: Vec<String>,
+    channel_count: usize,
     running: Cell<bool>,
+}
+
+impl Inner {
+    fn stop(&self) {
+        if self.running.replace(false) {
+            (0..self.channel_count).for_each(|channel| self.engine.stop(channel));
+        }
+    }
+
+    /// Whether a write goes to the outbox. A client without any transport keeps every write,
+    /// for when it is opened with one. Next to synced collections, one without a transport is
+    /// meant to stay on the device.
+    fn is_pushed(&self, collection: &str) -> bool {
+        self.synced.is_empty() || self.synced.iter().any(|name| name == collection)
+    }
 }
 
 /// A local-first database of synced collections. Clones share it.
@@ -439,9 +566,8 @@ impl Client {
 
     /// Start syncing: push the outbox and pull. Does nothing without a transport.
     pub fn start(&self) {
-        if self.inner.synced && !self.inner.running.get() {
-            self.inner.running.set(true);
-            self.inner.engine.start(0);
+        if self.inner.channel_count > 0 && !self.inner.running.replace(true) {
+            (0..self.inner.channel_count).for_each(|channel| self.inner.engine.start(channel));
         }
     }
 
@@ -449,9 +575,7 @@ impl Client {
     /// pulls. Local writes still commit and wait in the outbox. [`Client::resume`] picks up
     /// where it stopped.
     pub fn pause(&self) {
-        if self.inner.running.replace(false) {
-            self.inner.engine.stop(0);
-        }
+        self.inner.stop();
     }
 
     /// Sync again after [`Client::pause`].
@@ -548,6 +672,24 @@ impl Client {
         Ok(change)
     }
 
+    /// Commit several local writes, untyped, in one transaction: all of them, or none when one
+    /// fails. Then push them in this order.
+    pub async fn write_all(&self, writes: Vec<(String, Op)>) -> Result<Vec<Change>, Error> {
+        let writes = writes
+            .into_iter()
+            .map(|(collection, op)| (random_id(&self.inner.db), collection, op))
+            .collect();
+        let changes = self.commit(writes).await?;
+        let mut collections: Vec<&str> = changes
+            .iter()
+            .map(|change| change.collection.as_str())
+            .collect();
+        collections.sort_unstable();
+        collections.dedup();
+        self.inner.engine.notify_outbox_changed(&collections);
+        Ok(changes)
+    }
+
     /// [`Client::write`] with a chosen outbox event id, and not pushed until
     /// [`Client::push_now`]: for the conformance suite.
     #[doc(hidden)]
@@ -557,44 +699,63 @@ impl Client {
         collection: &str,
         op: Op,
     ) -> Result<Change, Error> {
-        if !self.inner.collections.iter().any(|name| name == collection) {
-            return Err(Error(format!(
-                "ez_sync: \"{collection}\" is not a collection of this client"
-            )));
+        let changes = self.commit(vec![(event_id, collection.into(), op)]).await?;
+        Ok(changes.into_iter().next().expect("one change per write"))
+    }
+
+    /// Commits writes, each with its outbox event id, in one transaction.
+    async fn commit(&self, writes: Vec<(String, String, Op)>) -> Result<Vec<Change>, Error> {
+        if writes.is_empty() {
+            return Ok(Vec::new());
         }
-        let keys = self.inner.db.key_config(collection);
-        let key = match &op {
-            Op::Delete(key) => Some(key.clone()),
-            Op::Create(data) | Op::Update(data) => match data.as_object() {
-                Some(row) => keys.key_of(row)?,
-                None => return Err(Error("ez_sync: a write's data must be an object".into())),
-            },
-        };
-        let record_id = keys.record_id(key.as_ref())?;
-        let stored = StoredEvent {
-            id: event_id,
-            collection: collection.into(),
-            record_id,
-            op,
-            created_at: now() as i64,
-        };
-        let event = Event::new(collection, stored.op.clone()).with_event_id(stored.id.clone());
+        let mut events = Vec::with_capacity(writes.len());
+        let mut stored = Vec::with_capacity(writes.len());
+        let mut changes = Vec::with_capacity(writes.len());
+        for (id, collection, op) in writes {
+            if !self.inner.collections.contains(&collection) {
+                return Err(Error(format!(
+                    "ez_sync: \"{collection}\" is not a collection of this client"
+                )));
+            }
+            let keys = self.inner.db.key_config(&collection);
+            let key = match &op {
+                Op::Delete(key) => Some(key.clone()),
+                Op::Create(data) | Op::Update(data) => match data.as_object() {
+                    Some(row) => keys.key_of(row)?,
+                    None => return Err(Error("ez_sync: a write's data must be an object".into())),
+                },
+            };
+            let record_id = keys.record_id(key.as_ref())?;
+            let event = Event::new(collection.as_str(), op.clone()).with_event_id(id.as_str());
+            changes.push(Change::from_event(&event, &keys));
+            events.push(event);
+            if self.inner.is_pushed(&collection) {
+                stored.push(StoredEvent {
+                    id,
+                    collection,
+                    record_id,
+                    op,
+                    created_at: now() as i64,
+                });
+            }
+        }
         let store = &self.inner.engine.store();
         let body: TxBody<'_> = Box::new(|tx| {
-            let event = event.clone();
+            let events = events.clone();
             let stored = stored.clone();
             Box::pin(async move {
-                tx.apply(&event).await?;
-                store.append_events(tx.sql(), &[stored]).await
+                for event in &events {
+                    tx.apply(event).await?;
+                }
+                store.append_events(tx.sql(), &stored).await
             })
         });
         let db = Db(self.inner.db.clone());
         db.transaction(body).await?;
-        let change = Change::from_event(&event, &keys);
         self.inner
             .reports
-            .send(SyncEvent::LocalChanges(vec![change.clone()]));
-        Ok(change)
+            .send(SyncEvent::LocalChanges(changes.clone()));
+        Ok(changes)
     }
 
     /// Outbox events not yet acknowledged by the server, parked ones included.
@@ -638,8 +799,6 @@ impl Client {
 
 impl Drop for Inner {
     fn drop(&mut self) {
-        if self.running.get() {
-            self.engine.stop(0);
-        }
+        self.stop();
     }
 }

@@ -41,7 +41,9 @@ let client = Client::builder()
     .await?;
 ```
 
-Enable the `tls` feature for `wss://` URLs. Pushes go over the open socket only; while it is closed they wait and are retried.
+To sync some collections elsewhere, give them a transport of their own with `transport_for` or `durable_object_for`. Your own transport implements `ezsync::core::engine::Transport`. When some collections have a transport, the others stay on the device.
+
+Enable the `tls` feature for `wss://` URLs. If your auth SDK gets tokens over the network, use `DurableObject::with_async_token`. Pushes go over the open socket only; while it is closed they wait and are retried.
 
 The client is single-threaded: create and use it inside a `tokio::task::LocalSet`.
 

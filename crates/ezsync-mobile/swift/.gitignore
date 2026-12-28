@@ -1,0 +1,6 @@
+.build/
+.swiftpm/
+Package.resolved
+# Made by build.sh
+Engine/
+Sources/EzSyncFFI/

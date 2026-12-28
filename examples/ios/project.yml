@@ -1,0 +1,19 @@
+name: Todos
+options:
+  bundleIdPrefix: org.ezkits.example
+  deploymentTarget:
+    iOS: "16.0"
+packages:
+  EzSync:
+    path: ../../crates/ezsync-mobile/swift
+targets:
+  Todos:
+    type: application
+    platform: iOS
+    sources: [Todos]
+    settings:
+      GENERATE_INFOPLIST_FILE: YES
+      INFOPLIST_KEY_UILaunchScreen_Generation: YES
+      SWIFT_VERSION: "6.0"
+    dependencies:
+      - package: EzSync

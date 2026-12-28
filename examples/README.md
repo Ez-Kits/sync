@@ -1,6 +1,6 @@
 # Examples
 
-Small apps that each show one package. They share one todo list, so the differences stand out. Run any of them with `vp dev` in its folder (the terminal, Electron and Tauri examples have their own commands in their READMEs), after `vp install` at the repository root.
+Small apps that each show one package. They share one todo list, so the differences stand out. Run any of them with `vp dev` in its folder (the terminal, Electron, Tauri, iOS and Android examples have their own commands in their READMEs), after `vp install` at the repository root.
 
 | Example                                                        | Package                                       | Shows                                                       | Backend                         |
 | -------------------------------------------------------------- | --------------------------------------------- | ----------------------------------------------------------- | ------------------------------- |
@@ -18,6 +18,8 @@ Small apps that each show one package. They share one todo list, so the differen
 | [client-conflict-resolution](client-conflict-resolution)       | `@ez-kits/sync-client-conflict-resolution`    | The conflict policies, side by side                         | in-memory REST API in Vite      |
 | [client-firebase](client-firebase)                             | `@ez-kits/sync-client-firebase`               | Realtime Database sync                                      | Firebase emulator (needs Java)  |
 | [sync-durable-object](sync-durable-object)                     | `@ez-kits/sync-durable-object`                | Live WebSocket sync, server-side validation                 | `wrangler dev`, no account      |
+| [ios](ios)                                                     | `EzSync` for Swift                            | A SwiftUI app that works offline                            | `sync-durable-object` example   |
+| [android](android)                                             | `org.ez-kits:ezsync-android`                  | The same in Kotlin and Jetpack Compose                      | `sync-durable-object` example   |
 | [todo-react-drizzle-firestore](todo-react-drizzle-firestore)   | several                                       | A complete app: React, Drizzle, wa-sqlite and Firestore     | Firestore emulator (needs Java) |
 | [todo-react-typeorm-firestore](todo-react-typeorm-firestore)   | several                                       | The same app with TypeORM                                   | Firestore emulator (needs Java) |
 

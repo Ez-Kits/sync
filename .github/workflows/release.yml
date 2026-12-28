@@ -147,6 +147,69 @@ jobs:
             cargo publish -p "$crate"
           done
 
+  # The mobile libraries around the crates, under the crates' version.
+  publish-android:
+    needs: release-please
+    if: needs.release-please.outputs.releases_created == 'true' && contains(fromJSON(needs.release-please.outputs.paths_released), 'crates')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    env:
+      ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+      ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+      ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.MAVEN_SIGNING_KEY }}
+      ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.MAVEN_SIGNING_PASSWORD }}
+    steps:
+      - id: account
+        run: |
+          if [ -n "$ORG_GRADLE_PROJECT_mavenCentralUsername" ] && [ -n "$ORG_GRADLE_PROJECT_signingInMemoryKey" ]; then
+            echo "ready=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "::warning::The Android library was not published: set the MAVEN_* secrets (contributing/release-flow.md), then rerun this job"
+          fi
+      - if: steps.account.outputs.ready
+        uses: actions/checkout@v7.0.1
+      - if: steps.account.outputs.ready
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android, armv7-linux-androideabi, x86_64-linux-android
+      - if: steps.account.outputs.ready
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
+      - if: steps.account.outputs.ready
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      # Uploads only. A maintainer publishes the upload on central.sonatype.com.
+      - name: Upload to Maven Central
+        if: steps.account.outputs.ready
+        working-directory: crates/ezsync-mobile/android
+        run: |
+          set -euo pipefail
+          version=$(cat ../../version.txt)
+          if curl -sf -o /dev/null "https://repo1.maven.org/maven2/org/ez-kits/ezsync-android/$version/ezsync-android-$version.pom"; then
+            echo "::notice::ezsync-android $version is already published, skipping"
+            exit 0
+          fi
+          ./gradlew :client:test publishToMavenCentral -PsignAllPublications=true
+
+  publish-swift:
+    needs: release-please
+    if: needs.release-please.outputs.releases_created == 'true' && contains(fromJSON(needs.release-please.outputs.paths_released), 'crates')
+    runs-on: macos-26
+    permissions:
+      contents: write # the engine on the GitHub release, and the package's tag
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios, aarch64-apple-ios-sim, x86_64-apple-ios, aarch64-apple-darwin, x86_64-apple-darwin
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./crates/ezsync-mobile/swift/release.sh "$(cat crates/version.txt)"
+
   # The Rust half of packages/client-storage-tauri; `publish` stages the npm half.
   publish-tauri-plugin:
     needs: release-please

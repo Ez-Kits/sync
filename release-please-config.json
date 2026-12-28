@@ -49,7 +49,7 @@
         {
           "type": "toml",
           "path": "/Cargo.lock",
-          "jsonpath": "$.package[?(@.name.value == 'ezsync' || @.name.value == 'ezsync-core' || @.name.value == 'ezsync-protocol' || @.name.value == 'ezsync-macros' || @.name.value == 'ezsync-wasm' || @.name.value == 'ezsync-conformance')].version"
+          "jsonpath": "$.package[?(@.name.value == 'ezsync' || @.name.value == 'ezsync-core' || @.name.value == 'ezsync-protocol' || @.name.value == 'ezsync-macros' || @.name.value == 'ezsync-mobile' || @.name.value == 'ezsync-wasm' || @.name.value == 'ezsync-conformance')].version"
         }
       ]
     }
