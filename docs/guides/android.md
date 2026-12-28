@@ -22,6 +22,16 @@ dependencies {
 }
 ```
 
+The library needs Kotlin 2.4 or newer. Version 9.5 and older of the Android Gradle plugin come with Kotlin 2.2, so choose a newer one in your top-level build file:
+
+```kotlin file=build.gradle.kts
+buildscript {
+    dependencies {
+        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.5.0")
+    }
+}
+```
+
 ## Describe your collections
 
 A collection is a class with the collection's name on the server. You do not create tables on the device.

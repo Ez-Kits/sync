@@ -1,5 +1,7 @@
 plugins {
     id("com.android.application") version "9.5.3"
+    // The Android plugin compiles Kotlin with an older version unless this one is on its classpath.
+    kotlin("jvm") version "2.5.0" apply false
     kotlin("plugin.compose") version "2.5.0"
     kotlin("plugin.serialization") version "2.5.0"
 }
