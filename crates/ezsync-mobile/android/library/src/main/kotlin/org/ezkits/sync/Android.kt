@@ -12,21 +12,21 @@ import kotlinx.coroutines.withContext
  * Open a client on a database file of the app.
  *
  * @param name The file's name, such as `todos.db`, among the app's databases.
- * @param collections The collections to sync.
- * @param server Where to sync; `null` only stores the data on the device.
+ * @param collections The client's collections.
+ * @param servers Where to sync. A collection that none of them syncs stays on the device.
  * @param resolver Decides conflicts. Without one, local writes win.
  */
 public suspend fun SyncClient.Companion.open(
     context: Context,
     name: String,
     collections: List<SyncCollection<*>>,
-    server: DurableObject? = null,
+    servers: List<SyncServer> = emptyList(),
     resolver: ConflictResolver? = null,
 ): SyncClient {
     val file = withContext(Dispatchers.IO) {
         context.getDatabasePath(name).also { it.parentFile?.mkdirs() }
     }
-    return open(file.path, collections, server, resolver)
+    return open(file.path, collections, servers, resolver)
 }
 
 /**

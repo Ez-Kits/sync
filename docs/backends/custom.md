@@ -4,6 +4,8 @@ description: Write a sync adapter for a backend of your own.
 buildsOn: [getting-started/quick-start]
 ---
 
+This page is for TypeScript. In a native app, write the adapter in [Swift](../guides/ios.md#sync-with-your-own-server) or [Kotlin](../guides/android.md#sync-with-your-own-server).
+
 A **sync adapter** connects Ez Sync to a backend. It is an object with two functions:
 
 ```ts

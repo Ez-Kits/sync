@@ -6,14 +6,16 @@ use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use ezsync::core::KeyConfig;
 use ezsync::{to_core, Client, DurableObject};
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::LocalSet;
 
+use crate::adapter::AdapterTransport;
 use crate::types::{
     Change, CollectionConfig, Conflict, ConflictResolver, EngineConfig, EngineEvent, EventListener,
-    PullState, Resolution, SyncError, TokenProvider, Write,
+    PullState, Resolution, Server, SyncError, Write,
 };
 
 type LocalFuture = Pin<Box<dyn Future<Output = ()>>>;
@@ -76,7 +78,7 @@ pub async fn open_engine(
     config: EngineConfig,
     listener: Arc<dyn EventListener>,
     resolver: Option<Arc<dyn ConflictResolver>>,
-    tokens: Option<Arc<dyn TokenProvider>>,
+    servers: Vec<Server>,
 ) -> Result<Arc<Engine>, SyncError> {
     let claim = config.path.as_deref().map(FileClaim::new).transpose()?;
     let collections = config.collections.clone();
@@ -91,7 +93,7 @@ pub async fn open_engine(
                 .map(|runtime| {
                     // Dropping the tasks with the set closes the database.
                     LocalSet::new().block_on(&runtime, async {
-                        match build(config, resolver, tokens).await {
+                        match build(config, resolver, servers).await {
                             Ok(client) => {
                                 Ended::Closed(serve(client, listener, inbox, ready).await)
                             }
@@ -132,7 +134,7 @@ fn socket_url(url: &str) -> String {
 async fn build(
     config: EngineConfig,
     resolver: Option<Arc<dyn ConflictResolver>>,
-    tokens: Option<Arc<dyn TokenProvider>>,
+    servers: Vec<Server>,
 ) -> Result<Client, SyncError> {
     let mut builder = Client::builder();
     if let Some(path) = config.path {
@@ -141,19 +143,62 @@ async fn build(
     for collection in &config.collections {
         builder = builder.dynamic_collection(collection.name.as_str(), collection.primary_key());
     }
-    if let Some(url) = config.url.as_deref().map(socket_url) {
-        builder = builder.durable_object(DurableObject::with_async_token(url, move || {
-            let tokens = tokens.clone();
-            async move {
-                match tokens {
-                    Some(tokens) => tokens
-                        .token()
-                        .await
-                        .map_err(|error| ezsync::Error(error.to_string())),
-                    None => Ok(String::new()),
-                }
+    let claimed: Vec<&String> = servers
+        .iter()
+        .filter_map(|server| match server {
+            Server::DurableObject { collections, .. } | Server::Custom { collections, .. } => {
+                collections.as_ref()
             }
-        }));
+        })
+        .flatten()
+        .collect();
+    let keys = config.collections.iter();
+    let rest: Vec<String> = keys
+        .map(|collection| collection.name.clone())
+        .filter(|name| !claimed.contains(&name))
+        .collect();
+    let mut rest = Some(rest);
+    let mut take = |collections: Option<Vec<String>>| {
+        collections.or_else(|| rest.take()).ok_or_else(|| {
+            SyncError::new(
+                "ez_sync: only one server can go without a list of collections, for those that no other server syncs",
+            )
+        })
+    };
+    for server in servers {
+        match server {
+            Server::DurableObject {
+                collections,
+                url,
+                tokens,
+            } => {
+                let server = DurableObject::with_async_token(socket_url(&url), move || {
+                    let tokens = tokens.clone();
+                    async move {
+                        let token = tokens.token().await;
+                        token.map_err(|error| ezsync::Error(error.to_string()))
+                    }
+                });
+                builder = builder.durable_object_for(take(collections)?, server);
+            }
+            Server::Custom {
+                collections,
+                keeps_revisions,
+                adapter,
+            } => {
+                let collections = take(collections)?;
+                let keys = config
+                    .collections
+                    .iter()
+                    .filter(|collection| collections.contains(&collection.name))
+                    .map(|collection| {
+                        KeyConfig::new(collection.name.as_str(), collection.primary_key())
+                    })
+                    .collect();
+                let transport = AdapterTransport { adapter, keys };
+                builder = builder.transport_for(collections, transport, keeps_revisions);
+            }
+        }
     }
     if let Some(resolver) = resolver {
         builder = builder.resolver(move |conflict| {

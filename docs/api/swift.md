@@ -4,7 +4,7 @@ description: Everything that the EzSync package for iOS exports.
 ---
 
 ```swift
-let client = try await SyncClient.open(.file("app.db"), collections: [Todo.self], server: server)
+let client = try await SyncClient.open(.file("app.db"), collections: [Todo.self], servers: [server])
 client.start()
 ```
 
@@ -26,11 +26,39 @@ A property that is `nil` is saved as `null`.
 | Argument      | Type                                        | Meaning                                                                    |
 | ------------- | ------------------------------------------- | -------------------------------------------------------------------------- |
 | first         | `Storage`                                   | `.file(name)` in Application Support, `.url(fileURL)` or `.memory`. Required. |
-| `collections` | `[any SyncRecord.Type]`                     | The types to sync. Required.                                               |
-| `server`      | `DurableObject?`                            | Where to sync. Default: `nil`, only on the device                          |
+| `collections` | `[any SyncRecord.Type]`                     | The types of the client's collections. Required.                           |
+| `servers`     | `[any SyncServer]`                          | Where to sync. Default: none, only on the device                           |
 | `resolver`    | `(Conflict) throws -> Resolution`           | Decides conflicts. Default: local writes win                               |
 
-`DurableObject(url:token:)` takes the URL of your sync route (`https://` or `wss://`) and an async closure that returns a token.
+A `SyncServer` is a `DurableObject` or a [`SyncAdapter`](#syncadapter). One server at most can go without `collections`: it syncs those that no other server lists.
+
+`DurableObject(url:collections:token:)` takes the URL of your sync route (`https://` or `wss://`), a list of types or `nil`, and an async closure that returns a token.
+
+## `SyncAdapter`
+
+A protocol for a server of your own. See [Sync with your own server](../guides/ios.md#sync-with-your-own-server).
+
+| Member           | Meaning                                                                                       |
+| ---------------- | --------------------------------------------------------------------------------------------- |
+| `pull(_:)`       | Brings the server's changes, until its task is cancelled. Returning means that nothing is left. |
+| `push(_:)`       | Sends writes. Returning means that the server saved all of them.                              |
+| `collections`    | The types it syncs. Default: `nil`, every one that no other server lists                      |
+| `keepsRevisions` | Whether the server keeps and checks a revision of each record. Default: `false`               |
+
+`push` can throw `PushError.rejected(reason:)` for writes that the server will never take, and `PushError.conflict(_:)` with what the server has when another device was first. After any other error, the writes are sent again.
+
+| `PullStream`                   | What it does                                                             |
+| ------------------------------ | ------------------------------------------------------------------------ |
+| `collections`, `checkpoints`   | What to pull, and where the last pull stopped, by collection name.       |
+| `commit(_:checkpoints:)`       | Saves changes and checkpoints together.                                  |
+| `preview(_:_:)`                | Saves a few first rows of a collection, which the pull brings again.     |
+| `count(_:total:)`              | Says how many changes come, for a progress bar.                          |
+| `caughtUp()`                   | Everything the server has now was delivered.                             |
+| `fail(_:)`                     | Ends the pull. It starts again later.                                    |
+
+Make changes with `RemoteChange.save(row, rev:)`, `RemoteChange.save(in:json:rev:)`, `RemoteChange.delete(Todo.self, key:, rev:)` and `RemoteChange.delete(in:key:rev:)`. `rev` is only for servers with revisions.
+
+A `PushBatch` has the `writes`, the `clientID` of this device's database, and `accept(_:)` for a batch that you send in parts. A `PendingWrite` has an `id`, `collection`, `kind`, `recordID`, `keyJSON`, `json` and `rev`.
 
 ## Sync
 

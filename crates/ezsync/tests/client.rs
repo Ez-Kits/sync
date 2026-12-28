@@ -10,7 +10,9 @@ use ezsync::core::engine::{
 };
 use ezsync::core::host::HostFuture;
 use ezsync::core::{Event, Op, Value};
-use ezsync::{Change, ChangeKind, Client, Collection, Error, PrimaryKey, Resolution, SyncEvent};
+use ezsync::{
+    to_core, Change, ChangeKind, Client, Collection, Error, PrimaryKey, Resolution, SyncEvent,
+};
 use serde::{Deserialize, Serialize};
 
 #[derive(Collection, Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -556,5 +558,78 @@ fn local_resolution_and_bad_pulls() {
         }
         assert!(!errors.is_empty());
         client.pause();
+    });
+}
+
+#[test]
+fn collections_with_their_own_transport() {
+    local(async {
+        let (todos, rest) = (Server::default(), Server::default());
+        let builder = || {
+            Client::builder()
+                .collection::<Todo>()
+                .collection::<ListItem>()
+                .dynamic_collection("drafts", PrimaryKey::default())
+        };
+        let writes = || {
+            let row = |json| Op::Create(to_core(&json));
+            vec![
+                (
+                    "todos".into(),
+                    row(serde_json::json!({"id": "a", "title": "x"})),
+                ),
+                (
+                    ListItem::NAME.into(),
+                    row(serde_json::json!({"listId": "l", "position": 1, "label": "x"})),
+                ),
+                ("drafts".into(), row(serde_json::json!({"id": "d"}))),
+            ]
+        };
+        let pushed = |server: &Server| -> Vec<String> {
+            let log = server.0.borrow();
+            let names = log.changes.iter().map(|event| event.collection.clone());
+            names.collect()
+        };
+
+        // Each gets its own collections, and `drafts` stays here.
+        let client = builder()
+            .transport_for(["todos"], todos.clone(), false)
+            .transport_for([ListItem::NAME], rest.clone(), true)
+            .build()
+            .await
+            .unwrap();
+        client.write_all(writes()).await.unwrap();
+        assert_eq!(client.pending_count().await.unwrap(), 2);
+        client.start();
+        settle().await;
+        assert_eq!(pushed(&todos), ["todos"]);
+        assert_eq!(pushed(&rest), [ListItem::NAME]);
+        assert_eq!(client.pending_count().await.unwrap(), 0);
+        assert_eq!(client.rows("drafts").unwrap().len(), 1);
+        client.pause();
+
+        // The client's transport takes what is left.
+        let (todos, rest) = (Server::default(), Server::default());
+        let client = builder()
+            .transport(rest.clone())
+            .transport_for(["todos"], todos.clone(), false)
+            .build()
+            .await
+            .unwrap();
+        client.start();
+        client.write_all(writes()).await.unwrap();
+        settle().await;
+        assert_eq!(pushed(&todos), ["todos"]);
+        assert_eq!(pushed(&rest), [ListItem::NAME, "drafts"]);
+
+        let error = |builder: ezsync::ClientBuilder| async {
+            builder.build().await.err().unwrap().to_string()
+        };
+        let twice = builder()
+            .transport_for(["todos"], todos.clone(), false)
+            .transport_for(["todos"], todos.clone(), false);
+        assert!(error(twice).await.contains("two servers"));
+        let unknown = builder().transport_for(["notes"], todos.clone(), false);
+        assert!(error(unknown).await.contains("not a collection"));
     });
 }

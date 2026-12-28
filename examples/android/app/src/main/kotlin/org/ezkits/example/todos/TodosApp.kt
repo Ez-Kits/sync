@@ -34,7 +34,7 @@ class TodosApp : Application() {
         client = scope.async {
             // The example server's demo token: `<user>.<expiresAt>`.
             val server = DurableObject(SERVER) { "demo.${System.currentTimeMillis() + 3_600_000}" }
-            SyncClient.open(this@TodosApp, "todos.db", listOf(todos), server)
+            SyncClient.open(this@TodosApp, "todos.db", listOf(todos), listOf(server))
         }
         scope.launch { client.await().syncWhileVisible() }
     }

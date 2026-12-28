@@ -40,7 +40,7 @@ class DeviceTest {
             tokens++
             "token"
         }
-        val client = SyncClient.open(context, "tls-test.db", listOf(notes), server)
+        val client = SyncClient.open(context, "tls-test.db", listOf(notes), listOf(server))
         val failed = launch {
             val event = client.events.first { it is SyncEvent.Failed } as SyncEvent.Failed
             assertContains(event.reason, "HTTP error")

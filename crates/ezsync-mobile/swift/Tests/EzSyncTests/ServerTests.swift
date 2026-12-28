@@ -31,7 +31,7 @@ final class ServerTests: XCTestCase {
             if await calls.next() == 1 { throw SyncError(message: "signed out") }
             return "\(user):\(Int(Date().timeIntervalSince1970 * 1000) + 600_000)"
         }
-        return try await SyncClient.open(.memory, collections: [ServerTodo.self], server: server, resolver: resolver)
+        return try await SyncClient.open(.memory, collections: [ServerTodo.self], servers: [server], resolver: resolver)
     }
 
     func testTwoDevicesSyncResolveAConflictAndHearAboutARefusedWrite() async throws {

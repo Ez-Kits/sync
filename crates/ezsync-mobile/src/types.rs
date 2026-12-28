@@ -1,7 +1,11 @@
 //! What crosses between the engine and the Swift and Kotlin libraries.
 
+use std::sync::Arc;
+
 use ezsync::core::{KeyConfig, Op, PrimaryKey};
 use ezsync::{to_core, CollectionPullState, SyncEvent};
+
+use crate::adapter::SyncAdapter;
 
 /// A failure, with a message for the developer.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, uniffi::Error)]
@@ -63,10 +67,31 @@ impl CollectionConfig {
 pub struct EngineConfig {
     /// The database file; in memory without one.
     pub path: Option<String>,
-    /// The collections to sync.
+    /// The client's collections.
     pub collections: Vec<CollectionConfig>,
-    /// The Durable Object's sync route, `https://` or `wss://`; without one nothing syncs.
-    pub url: Option<String>,
+}
+
+/// Where collections sync. One without a server stays on the device.
+#[derive(uniffi::Enum)]
+pub enum Server {
+    /// A Durable Object.
+    DurableObject {
+        /// The collections; without them, every one that no other server syncs.
+        collections: Option<Vec<String>>,
+        /// Its sync route, `https://` or `wss://`.
+        url: String,
+        /// Gets the tokens it checks.
+        tokens: Arc<dyn TokenProvider>,
+    },
+    /// Anything else, through the app's adapter.
+    Custom {
+        /// The collections; without them, every one that no other server syncs.
+        collections: Option<Vec<String>>,
+        /// Whether the server keeps and checks a revision of each record.
+        keeps_revisions: bool,
+        /// The adapter.
+        adapter: Arc<dyn SyncAdapter>,
+    },
 }
 
 /// One local write. `row` and `key` are JSON; a composite key is an object of its fields.

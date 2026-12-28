@@ -37,7 +37,7 @@ struct TodosApp: App {
             client = try await SyncClient.open(
                 .file("todos.db"), collections: [Todo.self],
                 // The example server's demo token: `<user>.<expiresAt>`.
-                server: DurableObject(url: server) { "demo.\(Todo.now() + 3_600_000)" })
+                servers: [DurableObject(url: server) { "demo.\(Todo.now() + 3_600_000)" }])
         } catch {
             problem = error.localizedDescription
         }

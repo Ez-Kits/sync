@@ -102,14 +102,16 @@ public sealed interface Resolution {
 
 internal fun parseRow(row: String): JsonObject = rowJson.decodeFromString(JsonObject.serializer(), row)
 
+internal fun FfiChangeKind.toPublic(): ChangeKind = when (this) {
+    FfiChangeKind.CREATE -> ChangeKind.CREATE
+    FfiChangeKind.UPDATE -> ChangeKind.UPDATE
+    FfiChangeKind.DELETE -> ChangeKind.DELETE
+}
+
 internal fun FfiChange.toPublic(): Change = Change(
     collection = collection,
     recordId = recordId,
-    kind = when (kind) {
-        FfiChangeKind.CREATE -> ChangeKind.CREATE
-        FfiChangeKind.UPDATE -> ChangeKind.UPDATE
-        FfiChangeKind.DELETE -> ChangeKind.DELETE
-    },
+    kind = kind.toPublic(),
     data = row?.let(::parseRow),
 )
 

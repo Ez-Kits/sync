@@ -4,6 +4,14 @@ import Foundation
 /// What a change does to its record.
 public enum ChangeKind: Sendable {
     case create, update, delete
+
+    init(_ kind: EzSyncFFI.ChangeKind) {
+        self = switch kind {
+        case .create: .create
+        case .update: .update
+        case .delete: .delete
+        }
+    }
 }
 
 /// A change to one record, from this app or from the server.
@@ -25,11 +33,7 @@ public struct Change: Equatable, Sendable {
     init(_ change: EzSyncFFI.Change) {
         collection = change.collection
         recordID = change.recordId
-        kind = switch change.kind {
-        case .create: .create
-        case .update: .update
-        case .delete: .delete
-        }
+        kind = ChangeKind(change.kind)
         json = change.row
     }
 }

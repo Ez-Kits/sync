@@ -1,21 +1,6 @@
 import EzSyncFFI
 import Foundation
 
-/// The Durable Object to sync with (`@ez-kits/sync-durable-object/server`).
-public struct DurableObject: Sendable {
-    let url: URL
-    let token: @Sendable () async throws -> String
-
-    /// - Parameters:
-    ///   - url: The URL of your sync route, such as `https://app.example.com/api/sync`.
-    ///   - token: Gets a token that your server checks. It runs on every connect, and when the
-    ///     server wants a new token. If it throws, the client tries again later.
-    public init(url: URL, token: @escaping @Sendable () async throws -> String) {
-        self.url = url
-        self.token = token
-    }
-}
-
 /// Where a client keeps its data.
 public enum Storage: Sendable {
     /// A file with this name in the app's Application Support folder, such as `todos.db`.
@@ -54,8 +39,8 @@ public final class SyncClient: Sendable {
     ///
     /// - Parameters:
     ///   - storage: Where to keep the data.
-    ///   - collections: The types of the collections to sync.
-    ///   - server: Where to sync; `nil` only stores the data on the device.
+    ///   - collections: The types of the client's collections.
+    ///   - servers: Where to sync. A collection that none of them syncs stays on the device.
     ///   - resolver: Decides what happens when the server changed a record that also has local
     ///     writes. Without one, local writes win. It runs while the database is locked: return
     ///     quickly, and do not use the client in it. If it throws, the server's changes are tried
@@ -63,17 +48,17 @@ public final class SyncClient: Sendable {
     public static func open(
         _ storage: Storage,
         collections: [any SyncRecord.Type],
-        server: DurableObject? = nil,
+        servers: [any SyncServer] = [],
         resolver: (@Sendable (Conflict) throws -> Resolution)? = nil
     ) async throws -> SyncClient {
         let state = State(collections: collections.map { $0.collectionName })
         let config = EzSyncFFI.EngineConfig(
             path: try storage.path(),
-            collections: collections.map { .init(name: $0.collectionName, key: $0.primaryKey) },
-            url: server?.url.absoluteString)
+            collections: collections.map { .init(name: $0.collectionName, key: $0.primaryKey) })
+        let engineServers = try servers.map { try $0.toEngine() }
         let engine = try await fromEngine {
             try await openEngine(
-                config: config, listener: state, resolver: resolver.map(Resolver.init), tokens: server.map(Tokens.init))
+                config: config, listener: state, resolver: resolver.map(Resolver.init), servers: engineServers)
         }
         // Later states arrive as events, none before `start()`.
         for name in Set(collections.map({ $0.collectionName })) {
@@ -233,30 +218,6 @@ public final class SyncClient: Sendable {
     }
 }
 
-/// Runs a call of the engine, with its errors as the app knows them.
-private func fromEngine<Result>(_ call: () async throws -> Result) async throws -> Result {
-    do {
-        return try await call()
-    } catch EzSyncFFI.SyncError.Failed(let reason) {
-        throw SyncError(message: reason)
-    }
-}
-
-/// Runs the app's code for the engine, with its errors as the engine knows them.
-private func toEngine(_ error: any Error) -> EzSyncFFI.SyncError {
-    .Failed(reason: (error as? LocalizedError)?.errorDescription ?? String(describing: error))
-}
-
-private final class Tokens: EzSyncFFI.TokenProvider {
-    private let server: DurableObject
-
-    init(_ server: DurableObject) { self.server = server }
-
-    func token() async throws -> String {
-        do { return try await server.token() } catch { throw toEngine(error) }
-    }
-}
-
 private final class Resolver: EzSyncFFI.ConflictResolver {
     private let decide: @Sendable (Conflict) throws -> Resolution
 
@@ -270,7 +231,7 @@ private final class Resolver: EzSyncFFI.ConflictResolver {
             case .merge(let row): return .merge(row: try RowCoder.encode(row))
             }
         } catch {
-            throw toEngine(error)
+            throw toEngineError(error)
         }
     }
 }

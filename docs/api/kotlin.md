@@ -4,7 +4,7 @@ description: Everything that the ezsync-android library exports.
 ---
 
 ```kotlin
-val client = SyncClient.open(context, "app.db", listOf(todos), server)
+val client = SyncClient.open(context, "app.db", listOf(todos), listOf(server))
 client.start()
 ```
 
@@ -20,13 +20,41 @@ Guide: [Android](../guides/android.md).
 | ------------- | ------------------------- | --------------------------------------------------------------- |
 | `context`     | `Context`                 | Any context of the app. Required.                               |
 | `name`        | `String`                  | The file's name among the app's databases. Required.            |
-| `collections` | `List<SyncCollection<*>>` | The collections to sync. Required.                              |
-| `server`      | `DurableObject?`          | Where to sync. Default: `null`, only on the device              |
+| `collections` | `List<SyncCollection<*>>` | The client's collections. Required.                             |
+| `servers`     | `List<SyncServer>`        | Where to sync. Default: none, only on the device                |
 | `resolver`    | `ConflictResolver?`       | Decides conflicts. Default: `null`, local writes win            |
 
 A second `open` takes a `path` instead of `context` and `name`. A `null` path keeps the data in memory.
 
-`DurableObject(url) { token }` takes the URL of your sync route (`https://` or `wss://`) and a suspending function that returns a token.
+A `SyncServer` is a `DurableObject` or a [`SyncAdapter`](#syncadapter). One server at most can go without `collections`: it syncs those that no other server lists.
+
+`DurableObject(url, collections = null) { token }` takes the URL of your sync route (`https://` or `wss://`), a list of collections or `null`, and a suspending function that returns a token.
+
+## `SyncAdapter`
+
+An interface for a server of your own. See [Sync with your own server](../guides/android.md#sync-with-your-own-server).
+
+| Member           | Meaning                                                                                       |
+| ---------------- | --------------------------------------------------------------------------------------------- |
+| `pull(stream)`   | Brings the server's changes, until it is cancelled. Returning means that nothing is left.     |
+| `push(batch)`    | Sends writes. Returning means that the server saved all of them.                              |
+| `collections`    | The `SyncCollection`s it syncs. Default: `null`, every one that no other server lists         |
+| `keepsRevisions` | Whether the server keeps and checks a revision of each record. Default: `false`               |
+
+`push` can throw `PushRejectedException(message)` for writes that the server will never take, and `PushConflictException(records)` with what the server has when another device was first. After any other exception, the writes are sent again.
+
+| `PullStream`                         | What it does                                                                            |
+| ------------------------------------ | --------------------------------------------------------------------------------------- |
+| `collections`, `checkpoints`         | What to pull, and where the last pull stopped, by collection name.                      |
+| `commit(changes, checkpoints)`       | Saves changes and checkpoints together.                                                 |
+| `preview(collection, changes)`       | Saves a few first rows, which the pull brings again.                                    |
+| `count(collection, total)`           | Says how many changes come, for a progress bar.                                         |
+| `caughtUp()`                         | Everything the server has now was delivered.                                            |
+| `fail(error)`                        | Ends the pull. It starts again later.                                                   |
+
+Make changes with `RemoteChange.save(todos, row, rev)`, `RemoteChange.save("todos", fields, rev)` and `RemoteChange.delete("todos", key, rev)`. `rev` is only for servers with revisions.
+
+A `PushBatch` has the `writes`, the `clientId` of this device's database, and `accept(writes)` for a batch that you send in parts. A `PendingWrite` has an `id`, `collection`, `kind`, `recordId`, `key`, `data` and `rev`.
 
 ## Sync
 

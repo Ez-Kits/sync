@@ -433,6 +433,7 @@ A transaction-based push and a stored copy of the server's row were rejected. Th
 - **A hand-written API over generated bindings.** The generated code follows the Rust interface and cannot have typed collections, `AsyncStream` or `Flow`. The libraries hide it, so the interface can change without breaking apps.
 - **Live lists read again.** A change to a collection reads its rows again. Signals are merged while a read runs, so a slow screen skips states and never misses the last one.
 - **One client per file.** Two clients on one file would push the same outbox. The engine refuses to open a file twice in a process.
+- **Adapters in the app's language.** A client takes a list of servers: Durable Objects, and adapters written in Swift or Kotlin with the contract of the TypeScript `SyncAdapter`. A pull is one async function that runs until it is cancelled, instead of a cleanup function. Each server has its own channel, for the collections it lists or for the rest. A collection without a server stays out of the outbox.
 - **No background sync.** The libraries pause when the app leaves the screen and resume when it returns. The outbox keeps every write in between.
 - **One version.** The mobile libraries are released with the crates, because every change to the engine changes them. The Swift package is a tag that holds only the package, since Swift Package Manager wants it at the root of a repository.
 - **Ring for TLS.** It adds less to an app than aws-lc and builds for phones without extra tools. It has no post-quantum key exchange.
@@ -441,6 +442,6 @@ A transaction-based push and a stored copy of the server's row were rejected. Th
 
 - Reading a large collection copies all of it for each change. There are no queries on the device yet.
 - Numbers are JavaScript numbers, exact up to 2⁵³.
-- Only the Durable Object transport exists. Another backend has to be written in Rust.
+- Only the Durable Object transport is built in. Firestore and the Realtime Database need an adapter of the app.
 - The Swift package builds for Apple devices on macOS only. Its tests also run on Linux.
 - An app extension is another process and cannot share the app's file.

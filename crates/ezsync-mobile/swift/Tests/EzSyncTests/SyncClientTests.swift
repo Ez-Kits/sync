@@ -178,7 +178,7 @@ final class SyncClientTests: XCTestCase {
     func testConnectsWithTLS() async throws {
         let url = try XCTUnwrap(URL(string: "wss://example.com/sync"))
         let client = try await SyncClient.open(
-            .memory, collections: [Todo.self], server: DurableObject(url: url) { "token" })
+            .memory, collections: [Todo.self], servers: [DurableObject(url: url) { "token" }])
         let events = client.events
         client.start()
         let event = try await events.first {

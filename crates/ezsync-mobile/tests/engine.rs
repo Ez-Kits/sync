@@ -1,12 +1,14 @@
 //! The engine as Swift and Kotlin call it: from other threads, with JSON and callbacks.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use ezsync::protocol::{Change as ServerChange, ClientMessage, PushReply, ServerMessage};
+use ezsync::protocol::{Change as WireChange, ClientMessage, PushReply, ServerMessage};
 use ezsync_mobile::{
-    open_engine, ChangeKind, CollectionConfig, Conflict, ConflictResolver, Engine, EngineConfig,
-    EngineEvent, EventListener, Resolution, SyncError, TokenProvider, Write,
+    open_engine, ChangeKind, Checkpoint, CollectionConfig, Conflict, ConflictResolver, Engine,
+    EngineConfig, EngineEvent, EventListener, PullStream, PushBatch, PushFailure, Resolution,
+    Server, ServerChange, SyncAdapter, SyncError, TokenProvider, Write,
 };
 use futures_util::{SinkExt, StreamExt};
 use tokio::net::TcpListener;
@@ -34,7 +36,15 @@ impl Events {
     }
 }
 
-fn config(path: Option<&str>, url: Option<String>) -> EngineConfig {
+fn durable_object(url: &str) -> Server {
+    Server::DurableObject {
+        collections: None,
+        url: url.into(),
+        tokens: Arc::new(Token),
+    }
+}
+
+fn config(path: Option<&str>) -> EngineConfig {
     let collection = |name: &str, key: &[&str]| CollectionConfig {
         name: name.into(),
         key: key.iter().map(ToString::to_string).collect(),
@@ -45,13 +55,12 @@ fn config(path: Option<&str>, url: Option<String>) -> EngineConfig {
             collection("todos", &["id"]),
             collection("items", &["list", "position"]),
         ],
-        url,
     }
 }
 
 async fn local(path: Option<&str>) -> Result<(Arc<Engine>, Arc<Events>), SyncError> {
     let events = Arc::new(Events::default());
-    let engine = open_engine(config(path, None), events.clone(), None, None).await?;
+    let engine = open_engine(config(path), events.clone(), None, vec![]).await?;
     Ok((engine, events))
 }
 
@@ -214,7 +223,7 @@ async fn server() -> (String, Arc<Mutex<Vec<String>>>) {
                 while let Some(Ok(Message::Text(text))) = socket.next().await {
                     let replies = match serde_json::from_str(text.as_str()) {
                         Ok(ClientMessage::Pull { .. }) => {
-                            let change: ServerChange = serde_json::from_str(
+                            let change: WireChange = serde_json::from_str(
                                 r#"{"collection":"todos","id":"a","seq":1,"rev":2,"deleted":false,"data":{"id":"a","title":"elsewhere"}}"#,
                             )
                             .unwrap();
@@ -288,10 +297,10 @@ async fn syncs_with_the_apps_callbacks() {
     let path = path.to_str();
     let events = Arc::new(Events::default());
     let engine = open_engine(
-        config(path, Some(url.clone())),
+        config(path),
         events.clone(),
         Some(Arc::new(Merge)),
-        Some(Arc::new(Token)),
+        vec![durable_object(&url)],
     )
     .await
     .unwrap();
@@ -322,7 +331,7 @@ async fn syncs_with_the_apps_callbacks() {
     engine.shutdown().await;
 
     // Opened again, before it syncs: what was pulled can be shown, an empty collection not yet.
-    let engine = open_engine(config(path, Some(url)), events, None, None)
+    let engine = open_engine(config(path), events, None, vec![durable_object(&url)])
         .await
         .unwrap();
     let state = engine.pull_state("todos".into()).await.unwrap().unwrap();
@@ -332,4 +341,238 @@ async fn syncs_with_the_apps_callbacks() {
     assert!(!state.available);
     engine.shutdown().await;
     std::fs::remove_dir_all(folder).unwrap();
+}
+
+/// A server of the app's own: refuses "bad" titles, and answers one push with a conflict.
+#[derive(Default)]
+struct Own {
+    pushed: Mutex<Vec<String>>,
+    checkpoints: Mutex<Vec<Vec<Checkpoint>>>,
+    conflicted: AtomicBool,
+    listening: Arc<AtomicBool>,
+}
+
+/// Notices when the pull is cancelled.
+struct Listening(Arc<AtomicBool>);
+
+impl Drop for Listening {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
+
+fn save(collection: &str, row: &str, rev: Option<u64>) -> ServerChange {
+    ServerChange::Save {
+        collection: collection.into(),
+        row: row.into(),
+        rev,
+    }
+}
+
+#[async_trait::async_trait]
+impl SyncAdapter for Own {
+    async fn pull(&self, stream: Arc<PullStream>) -> Result<(), SyncError> {
+        assert_eq!(stream.collections(), ["todos"]);
+        let checkpoints = stream.checkpoints();
+        let first = checkpoints.is_empty();
+        self.checkpoints.lock().unwrap().push(checkpoints);
+        let unknown = stream.commit(vec![save("items", "{}", None)], vec![], false);
+        assert!(unknown.unwrap_err().to_string().contains("does not sync"));
+        assert!(stream
+            .commit(vec![save("todos", "[]", None)], vec![], false)
+            .is_err());
+        assert!(stream
+            .commit(vec![save("todos", "{", None)], vec![], false)
+            .is_err());
+        if first {
+            stream.count("todos".into(), 2);
+            stream.commit(
+                vec![save("todos", r#"{"id":"p","title":"pulled"}"#, Some(1))],
+                vec![],
+                true,
+            )?;
+            stream.previewed("todos".into(), true);
+            let changes = vec![
+                save("todos", r#"{"id":"p","title":"pulled"}"#, Some(1)),
+                save("todos", r#"{"id":"gone"}"#, Some(1)),
+                ServerChange::Delete {
+                    collection: "todos".into(),
+                    key: r#""gone""#.into(),
+                    rev: Some(2),
+                },
+            ];
+            let checkpoint = Checkpoint {
+                collection: "todos".into(),
+                value: "one".into(),
+            };
+            stream.commit(changes, vec![checkpoint], false)?;
+            // An error drops what is not saved yet, to be pulled again: let it be saved.
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            return Err(SyncError::Failed {
+                reason: "the connection broke".into(),
+            });
+        }
+        stream.caught_up(None);
+        self.listening.store(true, Ordering::SeqCst);
+        let _listening = Listening(self.listening.clone());
+        std::future::pending().await
+    }
+
+    async fn push(&self, batch: Arc<PushBatch>) -> Result<(), PushFailure> {
+        assert!(!batch.client_id().is_empty());
+        let writes = batch.writes();
+        for write in &writes {
+            let row = write.row.clone().unwrap_or_default();
+            if row.contains("bad") {
+                return Err(PushFailure::Rejected {
+                    reason: "bad title".into(),
+                });
+            }
+            if row.contains("fight") && !self.conflicted.swap(true, Ordering::SeqCst) {
+                return Err(PushFailure::Conflict {
+                    records: vec![save("todos", r#"{"id":"c","title":"theirs"}"#, Some(5))],
+                });
+            }
+            self.pushed.lock().unwrap().push(format!(
+                "{:?} {} {} {row} {:?}",
+                write.kind, write.record_id, write.key, write.rev
+            ));
+            if write.record_id == "a" {
+                batch.accept(vec![write.id.clone()]).await.unwrap();
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Pulls once and is done; every push fails for now.
+struct Once;
+
+#[async_trait::async_trait]
+impl SyncAdapter for Once {
+    async fn pull(&self, stream: Arc<PullStream>) -> Result<(), SyncError> {
+        stream.commit(
+            vec![save("items", r#"{"list":"l","position":1}"#, None)],
+            vec![],
+            false,
+        )
+    }
+
+    async fn push(&self, batch: Arc<PushBatch>) -> Result<(), PushFailure> {
+        assert_eq!(batch.writes()[0].key, r#"{"list":"l","position":2}"#);
+        Err(PushFailure::Failed {
+            reason: "offline".into(),
+        })
+    }
+}
+
+fn custom(adapter: Arc<dyn SyncAdapter>, collections: Option<&[&str]>) -> Server {
+    Server::Custom {
+        collections: collections.map(|names| names.iter().map(ToString::to_string).collect()),
+        keeps_revisions: true,
+        adapter,
+    }
+}
+
+#[tokio::test]
+async fn syncs_through_adapters_of_the_app() {
+    let own = Arc::new(Own::default());
+    let events = Arc::new(Events::default());
+    let servers = vec![
+        custom(own.clone(), Some(&["todos"])),
+        custom(Arc::new(Once), None),
+    ];
+    let engine = open_engine(config(None), events.clone(), None, servers)
+        .await
+        .unwrap();
+    engine.start();
+    let failed = |text: &'static str| move |event: &EngineEvent| matches!(event, EngineEvent::Failed { reason } if reason.contains(text));
+    events.until(failed("the connection broke")).await;
+    for name in ["todos", "items"] {
+        events
+            .until(|event| matches!(event, EngineEvent::PullProgress { collection, state } if collection == name && state.caught_up))
+            .await;
+    }
+    assert_eq!(
+        engine.all("todos".into()).await.unwrap(),
+        r#"[{"id":"p","title":"pulled"}]"#
+    );
+    let checkpoint = Checkpoint {
+        collection: "todos".into(),
+        value: "one".into(),
+    };
+    assert_eq!(*own.checkpoints.lock().unwrap(), [vec![], vec![checkpoint]]);
+    assert!(own.listening.load(Ordering::SeqCst));
+
+    engine
+        .write(vec![
+            insert("todos", r#"{"id":"a","title":"mine"}"#),
+            insert("todos", r#"{"id":"b","title":"bad"}"#),
+            insert("todos", r#"{"id":"c","title":"fight"}"#),
+            Write::Delete {
+                collection: "todos".into(),
+                key: r#""p""#.into(),
+            },
+            insert("items", r#"{"list":"l","position":2}"#),
+        ])
+        .await
+        .unwrap();
+    events.until(failed("offline")).await;
+    events
+        .until(|event| matches!(event, EngineEvent::WriteRejected { reason, .. } if reason == "bad title"))
+        .await;
+    // Left are the refused write, and the one whose server is away.
+    for _ in 0..500 {
+        if engine.pending_count().await.unwrap() == 2 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(engine.pending_count().await.unwrap(), 2);
+    let pushed = own.pushed.lock().unwrap().clone();
+    assert!(
+        pushed.contains(&r#"Create a "a" {"id":"a","title":"mine"} Some(1)"#.into()),
+        "{pushed:?}"
+    );
+    assert!(
+        pushed.contains(&r#"Create c "c" {"id":"c","title":"fight"} Some(6)"#.into()),
+        "{pushed:?}"
+    );
+    assert!(
+        pushed.contains(&r#"Delete p "p"  Some(2)"#.into()),
+        "{pushed:?}"
+    );
+    assert_eq!(
+        pushed
+            .iter()
+            .filter(|write| write.starts_with("Create a"))
+            .count(),
+        1
+    );
+
+    // Pausing cancels the app's pull.
+    engine.pause();
+    for _ in 0..500 {
+        if !own.listening.load(Ordering::SeqCst) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(!own.listening.load(Ordering::SeqCst));
+    engine.shutdown().await;
+}
+
+#[tokio::test]
+async fn each_collection_has_one_server() {
+    let open = |servers| open_engine(config(None), Arc::new(Events::default()), None, servers);
+    let own = || custom(Arc::new(Once), None);
+    let error = open(vec![own(), own()]).await.unwrap_err();
+    assert!(error.to_string().contains("only one server"), "{error}");
+    let named = |name| custom(Arc::new(Once), Some(&[name]));
+    let error = open(vec![named("items"), named("items")])
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("two servers"), "{error}");
+    let error = open(vec![named("notes")]).await.unwrap_err();
+    assert!(error.to_string().contains("not a collection"), "{error}");
 }

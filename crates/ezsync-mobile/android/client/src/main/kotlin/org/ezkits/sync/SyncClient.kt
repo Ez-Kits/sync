@@ -1,6 +1,5 @@
 package org.ezkits.sync
 
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -17,24 +16,11 @@ import org.ezkits.sync.ffi.Engine
 import org.ezkits.sync.ffi.EngineConfig
 import org.ezkits.sync.ffi.EngineEvent
 import org.ezkits.sync.ffi.EventListener
-import org.ezkits.sync.ffi.TokenProvider
 import org.ezkits.sync.ffi.Write
 import org.ezkits.sync.ffi.openEngine
 import org.ezkits.sync.ffi.Conflict as FfiConflict
 import org.ezkits.sync.ffi.ConflictResolver as FfiResolver
 import org.ezkits.sync.ffi.Resolution as FfiResolution
-
-/**
- * The Durable Object to sync with (`@ez-kits/sync-durable-object/server`).
- *
- * @property url The URL of your sync route, such as `https://app.example.com/api/sync`.
- * @property token Gets a token that your server checks. It runs on every connect, and when the
- *   server wants a new token. If it throws, the client tries again later.
- */
-public class DurableObject(
-    public val url: String,
-    public val token: suspend () -> String,
-)
 
 /**
  * Decides what happens when the server changed a record that also has local writes. It runs while
@@ -109,20 +95,20 @@ public class SyncClient private constructor(
          * Open a client. It does not sync until [start].
          *
          * @param path The database file; `null` keeps the data in memory, for tests.
-         * @param collections The collections to sync.
-         * @param server Where to sync; `null` only stores the data on the device.
+         * @param collections The client's collections.
+         * @param servers Where to sync. A collection that none of them syncs stays on the device.
          * @param resolver Decides conflicts. Without one, local writes win.
          */
         public suspend fun open(
             path: String?,
             collections: List<SyncCollection<*>>,
-            server: DurableObject? = null,
+            servers: List<SyncServer> = emptyList(),
             resolver: ConflictResolver? = null,
         ): SyncClient {
             val state = State(collections.map { it.name })
-            val config = EngineConfig(path, collections.map { CollectionConfig(it.name, it.key) }, server?.url)
+            val config = EngineConfig(path, collections.map { CollectionConfig(it.name, it.key) })
             val engine = fromEngine {
-                openEngine(config, state, resolver?.let(::EngineResolver), server?.let(::EngineTokens))
+                openEngine(config, state, resolver?.let(::EngineResolver), servers.map(SyncServer::toEngine))
             }
             // Later states arrive as events, none before `start`.
             for ((name, collection) in state.collections) {
@@ -205,15 +191,5 @@ private class EngineResolver(private val resolver: ConflictResolver) : FfiResolv
             Resolution.Remote -> FfiResolution.Remote
             is Resolution.Merge -> FfiResolution.Merge(resolution.row)
         }
-    }
-}
-
-private class EngineTokens(private val server: DurableObject) : TokenProvider {
-    override suspend fun token(): String = try {
-        server.token()
-    } catch (error: CancellationException) {
-        throw error
-    } catch (error: Exception) {
-        throw error.toEngine()
     }
 }
