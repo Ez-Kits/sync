@@ -207,7 +207,7 @@ Durable Objects are not the only choice. A `SyncAdapter` connects the client to 
 - `pull` brings the server's changes with `stream.commit`, each time with a checkpoint: a text that says where to go on. It runs while the client syncs, and its task is cancelled when the client pauses.
 - `push` sends writes. When it returns, they count as saved.
 
-The server of this example is the one in [Your own backend](../backends/custom.md#example-a-rest-api): `GET /sync/todos?since=<cursor>` returns the changes after a cursor, and `POST /sync` saves writes.
+The server of this example is the one in [Your own backend](../backends/custom.md): `GET /sync/todos?since=<cursor>` returns the changes after a cursor, and `POST /sync` saves writes.
 
 ```swift file=RestAdapter.swift
 import EzSync
