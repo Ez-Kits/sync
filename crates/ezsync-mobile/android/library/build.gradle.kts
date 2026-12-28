@@ -2,8 +2,6 @@ import com.android.build.api.dsl.LibraryExtension
 
 plugins {
     id("com.android.library")
-    // The Android plugin compiles Kotlin with an older version unless this one is on its classpath.
-    kotlin("jvm") apply false
     id("com.vanniktech.maven.publish")
 }
 
