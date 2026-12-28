@@ -5,6 +5,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap};
+use std::future::Future;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -23,7 +24,7 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::http::HeaderValue;
-use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::tungstenite::{handshake::client::Request, Error as WsError, Message};
 
 use crate::value::{from_core, to_core};
 
@@ -35,12 +36,14 @@ fn host_error(error: impl std::fmt::Display) -> HostError {
     HostError(error.to_string())
 }
 
+type TokenFn = dyn Fn() -> HostFuture<'static, String>;
+
 /// Where and how a client reaches its Durable Object; see
 /// [`crate::ClientBuilder::durable_object`].
 #[derive(Clone)]
 pub struct DurableObject {
     url: String,
-    token: Rc<dyn Fn() -> String>,
+    token: Rc<TokenFn>,
     ping_interval: Duration,
     max_events: usize,
     max_bytes: usize,
@@ -50,9 +53,24 @@ impl DurableObject {
     /// The app's sync route as a WebSocket URL (`ws://` or, with the `tls` feature,
     /// `wss://`), and the token the app's Worker verifies, read on every connect and refresh.
     pub fn new(url: impl Into<String>, token: impl Fn() -> String + 'static) -> DurableObject {
+        DurableObject::with_async_token(url, move || std::future::ready(Ok(token())))
+    }
+
+    /// [`DurableObject::new`] with a token that takes time to get, such as one an auth SDK
+    /// refreshes over the network. An error fails the connection or push, which is retried.
+    pub fn with_async_token<F>(
+        url: impl Into<String>,
+        token: impl Fn() -> F + 'static,
+    ) -> DurableObject
+    where
+        F: Future<Output = Result<String, crate::Error>> + 'static,
+    {
         DurableObject {
             url: url.into(),
-            token: Rc::new(token),
+            token: Rc::new(move || {
+                let token = token();
+                Box::pin(async move { token.await.map_err(|error| HostError(error.0)) })
+            }),
             ping_interval: Duration::from_secs(30),
             max_events: 500,
             max_bytes: 1_000_000,
@@ -71,6 +89,36 @@ impl DurableObject {
         self.max_bytes = bytes;
         self
     }
+}
+
+type Socket =
+    tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+type Connected = (
+    Socket,
+    tokio_tungstenite::tungstenite::handshake::client::Response,
+);
+
+#[cfg(not(feature = "tls"))]
+async fn connect(request: Request) -> Result<Connected, WsError> {
+    tokio_tungstenite::connect_async(request).await
+}
+
+/// Names the crypto provider itself: rustls panics when an app's dependencies enable none, or
+/// more than one. Ring adds far less to a phone app than aws-lc, and builds for every target
+/// without extra tools; all it lacks is post-quantum key exchange.
+#[cfg(feature = "tls")]
+#[allow(deprecated)]
+async fn connect(request: Request) -> Result<Connected, WsError> {
+    let mut roots = rustls::RootCertStore::empty();
+    roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    let provider = std::sync::Arc::new(rustls::crypto::ring::default_provider());
+    let config = rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|error| WsError::Io(std::io::Error::other(error)))?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    let connector = tokio_tungstenite::Connector::Rustls(std::sync::Arc::new(config));
+    tokio_tungstenite::connect_async_tls_with_config(request, None, false, Some(connector)).await
 }
 
 /// An open socket: messages out, and pushes waiting for their `push-result`.
@@ -286,9 +334,8 @@ impl Transport for DurableObjectTransport {
                         ))))
                     }
                     PushReply::Unauthenticated => {
-                        connection.send(&ClientMessage::Auth {
-                            token: (self.config.token)(),
-                        });
+                        let token = (self.config.token)().await.map_err(PushError::Failed)?;
+                        connection.send(&ClientMessage::Auth { token });
                         return Err(PushError::Failed(
                             "The sync token expired; the push is retried with a fresh one.".into(),
                         ));
@@ -320,14 +367,12 @@ impl Transport for DurableObjectTransport {
                 .as_str()
                 .into_client_request()
                 .map_err(host_error)?;
-            let protocols = format!("{SUBPROTOCOL}, {}", (self.config.token)());
+            let protocols = format!("{SUBPROTOCOL}, {}", (self.config.token)().await?);
             request.headers_mut().insert(
                 "Sec-WebSocket-Protocol",
                 HeaderValue::from_str(&protocols).map_err(host_error)?,
             );
-            let (socket, _) = tokio_tungstenite::connect_async(request)
-                .await
-                .map_err(host_error)?;
+            let (socket, _) = connect(request).await.map_err(host_error)?;
             let (mut write, read) = socket.split();
             let (out, mut outgoing) = mpsc::unbounded_channel();
             let connection = Rc::new(Connection {
@@ -412,7 +457,7 @@ impl Subscription for Stream {
 /// Reads what the server sends on one socket.
 struct Reader {
     keys: Rc<Vec<KeyConfig>>,
-    token: Rc<dyn Fn() -> String>,
+    token: Rc<TokenFn>,
     connection: Rc<Connection>,
     live: Live,
     sink: PullSink,
@@ -428,8 +473,7 @@ struct Reader {
 impl Reader {
     async fn run(
         mut self,
-        mut read: impl futures_util::Stream<Item = Result<Message, tokio_tungstenite::tungstenite::Error>>
-            + Unpin,
+        mut read: impl futures_util::Stream<Item = Result<Message, WsError>> + Unpin,
     ) {
         let error = loop {
             let message = match read.next().await {
@@ -440,6 +484,11 @@ impl Reader {
             match message {
                 Message::Text(text) if text.as_str() == PONG => {}
                 Message::Text(text) => match serde_json::from_str::<ServerMessage>(text.as_str()) {
+                    Ok(ServerMessage::Unauthenticated) => {
+                        if let Err(error) = self.authenticate().await {
+                            break error;
+                        }
+                    }
                     Ok(message) => self.handle(message),
                     Err(error) => break host_error(error),
                 },
@@ -482,6 +531,19 @@ impl Reader {
         );
     }
 
+    /// Sends a fresh token. The server dropped the message it answered with `unauthenticated`;
+    /// a pull in flight was that message, so ask again after `auth`.
+    async fn authenticate(&mut self) -> Result<(), HostError> {
+        self.connection.authed.set(false);
+        let token = (self.token)().await?;
+        self.connection.send(&ClientMessage::Auth { token });
+        self.connection.authed.set(true);
+        if self.paging {
+            self.send_pull();
+        }
+        Ok(())
+    }
+
     fn handle(&mut self, message: ServerMessage) {
         match message {
             ServerMessage::Changes {
@@ -521,20 +583,10 @@ impl Reader {
                     let _ = answer.send(reply);
                 }
             }
-            ServerMessage::Unauthenticated => {
-                // The server dropped the message it answers this way; a pull in flight was
-                // that message, so ask again after `auth`.
-                self.connection.authed.set(false);
-                self.connection.send(&ClientMessage::Auth {
-                    token: (self.token)(),
-                });
-                self.connection.authed.set(true);
-                if self.paging {
-                    self.send_pull();
-                }
-            }
-            // Never asked for, or reserved and not sent yet.
-            ServerMessage::Preview { .. } | ServerMessage::ResetRequired => {}
+            // Answered by `authenticate`; never asked for; or reserved and not sent yet.
+            ServerMessage::Unauthenticated
+            | ServerMessage::Preview { .. }
+            | ServerMessage::ResetRequired => {}
         }
     }
 }

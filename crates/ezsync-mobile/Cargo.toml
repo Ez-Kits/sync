@@ -1,0 +1,45 @@
+[package]
+name = "ezsync-mobile"
+description = "The native EzSync client behind the Swift and Kotlin libraries"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+# UniFFI needs a newer Rust than the published crates promise.
+rust-version = "1.87"
+# Shipped inside the Swift package and the Android library, not on crates.io.
+publish = false
+
+[lib]
+crate-type = ["lib", "cdylib", "staticlib"]
+
+[dependencies]
+async-trait = "0.1"
+ezsync = { path = "../ezsync", features = ["tls"] }
+serde_json.workspace = true
+thiserror = "2"
+tokio = { version = "1", features = ["rt", "time", "sync", "net"] }
+uniffi = "0.33"
+
+[features]
+## The binding generator, `src/bin/uniffi-bindgen.rs`.
+bindgen = ["uniffi/cli"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["bindgen"]
+test = false
+doc = false
+
+[dev-dependencies]
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+tokio = { version = "1", features = ["rt", "time", "sync", "macros"] }
+tokio-tungstenite = "0.30"
+
+# Not the workspace's: the code UniFFI generates is unsafe.
+[lints.rust]
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

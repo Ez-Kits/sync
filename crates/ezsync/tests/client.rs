@@ -199,6 +199,51 @@ fn typed_writes_and_reads() {
 }
 
 #[test]
+fn several_writes_commit_together() {
+    local(async {
+        let client = Client::builder()
+            .collection::<Todo>()
+            .collection::<ListItem>()
+            .build()
+            .await
+            .unwrap();
+        let mut events = client.subscribe();
+        let row = |json| Op::Create(ezsync::to_core(&json));
+        let first = serde_json::json!({"id": "a", "title": "first", "done": false});
+        let item = serde_json::json!({"listId": "l", "position": 1, "label": "milk"});
+        let changes = client
+            .write_all(vec![
+                ("todos".into(), row(first.clone())),
+                ("list_item".into(), row(item)),
+                ("todos".into(), Op::Delete(Value::from("a"))),
+            ])
+            .await
+            .unwrap();
+        assert_eq!(changes.len(), 3);
+        assert_eq!(client.all::<Todo>().unwrap(), []);
+        assert_eq!(client.all::<ListItem>().unwrap().len(), 1);
+        assert_eq!(client.pending_count().await.unwrap(), 3);
+        // One event for the whole transaction.
+        assert_eq!(events.try_recv().unwrap(), SyncEvent::LocalChanges(changes));
+        assert!(events.try_recv().is_err());
+
+        // One write that fails keeps the others out, wherever it is.
+        for bad in [
+            ("notes", row(first.clone())),
+            ("todos", Op::Create(Value::Null)),
+            ("todos", row(serde_json::json!({"title": "no key"}))),
+        ] {
+            let writes = vec![("todos".into(), row(first.clone())), (bad.0.into(), bad.1)];
+            assert!(client.write_all(writes).await.is_err());
+        }
+        assert_eq!(client.all::<Todo>().unwrap(), []);
+        assert_eq!(client.pending_count().await.unwrap(), 3);
+        assert_eq!(client.write_all(vec![]).await.unwrap(), []);
+        assert!(events.try_recv().is_err());
+    });
+}
+
+#[test]
 fn refused_writes() {
     local(async {
         let client = Client::builder()

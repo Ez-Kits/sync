@@ -3,20 +3,19 @@
  * Node with sql.js) and the native Rust client (`crates/ezsync/examples/durable_object.rs`)
  * sync todos through the real Durable Object, served by `wrangler dev` from `tests-e2e`.
  */
-import { execFile, spawn, type ChildProcess } from "node:child_process";
+import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { createLocalDBStorage, createSyncClient } from "@ez-kits/sync-client-core";
 import { openSqlJsEngine } from "@ez-kits/sync-client-storage-sqljs/worker";
 import { afterAll, beforeAll, expect, test, vi } from "vite-plus/test";
 import { createDurableObjectSyncAdapter } from "../src/client.ts";
+import { startServer } from "./server.ts";
 
 const run = promisify(execFile);
-const packageDir = fileURLToPath(new URL("..", import.meta.url));
 const repo = fileURLToPath(new URL("../../..", import.meta.url));
-const port = 8800 + Math.floor(Math.random() * 1000);
-const url = `http://127.0.0.1:${port}/sync`;
-let wrangler: ChildProcess;
+let url: string;
+let stop: (() => void) | undefined;
 let example: string;
 
 /** A test token: `<uid>:<expiresAt>`, as `tests-e2e/worker.ts` verifies it. */
@@ -26,21 +25,13 @@ beforeAll(async () => {
   const build = run("cargo", ["build", "-q", "-p", "ezsync", "--example", "durable_object"], {
     cwd: repo,
   });
-  wrangler = spawn(
-    "node_modules/.bin/wrangler",
-    ["dev", "--config", "tests-e2e/wrangler.jsonc", "--port", String(port), "--ip", "127.0.0.1"],
-    { cwd: packageDir, env: { ...process.env, WRANGLER_SEND_METRICS: "false" } },
-  );
-  let output = "";
-  wrangler.stdout!.on("data", (chunk) => (output += chunk));
-  wrangler.stderr!.on("data", (chunk) => (output += chunk));
-  await vi.waitFor(() => expect(output).toContain("Ready on"), { timeout: 60_000, interval: 100 });
+  ({ url, stop } = await startServer());
   await build;
   example = `${repo}target/debug/examples/durable_object`;
 });
 
 afterAll(() => {
-  wrangler?.kill();
+  stop?.();
 });
 
 /** The TypeScript client: rows in memory, its outbox and sync state in sql.js. */

@@ -61,6 +61,8 @@
         "guides/react",
         "guides/electron",
         "guides/tauri",
+        "guides/ios",
+        "guides/android",
         "guides/database-schema",
         "guides/storage-engines",
         "guides/syncing",
@@ -102,6 +104,8 @@
         "api/storage-better-sqlite3",
         "api/storage-electron",
         "api/storage-tauri",
+        "api/swift",
+        "api/kotlin",
         "api/firebase",
         "api/durable-object",
         "api/conflict-resolution"

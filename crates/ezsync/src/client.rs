@@ -401,6 +401,17 @@ impl ClientBuilder {
             channels,
         });
         engine.initialize().await?;
+        // What an earlier run pulled can be shown before the first pull of this one.
+        if synced {
+            let mut pulled = Vec::new();
+            for collection in &collections {
+                let (store, sql) = (engine.store(), Db(db.clone()));
+                if store.checkpoint(&sql, collection).await?.is_some() {
+                    pulled.push(collection.as_str());
+                }
+            }
+            reports.pull.borrow_mut().mark_checkpointed(&pulled);
+        }
         Ok(Client {
             inner: Rc::new(Inner {
                 db,
@@ -548,6 +559,24 @@ impl Client {
         Ok(change)
     }
 
+    /// Commit several local writes, untyped, in one transaction: all of them, or none when one
+    /// fails. Then push them in this order.
+    pub async fn write_all(&self, writes: Vec<(String, Op)>) -> Result<Vec<Change>, Error> {
+        let writes = writes
+            .into_iter()
+            .map(|(collection, op)| (random_id(&self.inner.db), collection, op))
+            .collect();
+        let changes = self.commit(writes).await?;
+        let mut collections: Vec<&str> = changes
+            .iter()
+            .map(|change| change.collection.as_str())
+            .collect();
+        collections.sort_unstable();
+        collections.dedup();
+        self.inner.engine.notify_outbox_changed(&collections);
+        Ok(changes)
+    }
+
     /// [`Client::write`] with a chosen outbox event id, and not pushed until
     /// [`Client::push_now`]: for the conformance suite.
     #[doc(hidden)]
@@ -557,44 +586,61 @@ impl Client {
         collection: &str,
         op: Op,
     ) -> Result<Change, Error> {
-        if !self.inner.collections.iter().any(|name| name == collection) {
-            return Err(Error(format!(
-                "ez_sync: \"{collection}\" is not a collection of this client"
-            )));
+        let changes = self.commit(vec![(event_id, collection.into(), op)]).await?;
+        Ok(changes.into_iter().next().expect("one change per write"))
+    }
+
+    /// Commits writes, each with its outbox event id, in one transaction.
+    async fn commit(&self, writes: Vec<(String, String, Op)>) -> Result<Vec<Change>, Error> {
+        if writes.is_empty() {
+            return Ok(Vec::new());
         }
-        let keys = self.inner.db.key_config(collection);
-        let key = match &op {
-            Op::Delete(key) => Some(key.clone()),
-            Op::Create(data) | Op::Update(data) => match data.as_object() {
-                Some(row) => keys.key_of(row)?,
-                None => return Err(Error("ez_sync: a write's data must be an object".into())),
-            },
-        };
-        let record_id = keys.record_id(key.as_ref())?;
-        let stored = StoredEvent {
-            id: event_id,
-            collection: collection.into(),
-            record_id,
-            op,
-            created_at: now() as i64,
-        };
-        let event = Event::new(collection, stored.op.clone()).with_event_id(stored.id.clone());
+        let mut events = Vec::with_capacity(writes.len());
+        let mut stored = Vec::with_capacity(writes.len());
+        let mut changes = Vec::with_capacity(writes.len());
+        for (id, collection, op) in writes {
+            if !self.inner.collections.contains(&collection) {
+                return Err(Error(format!(
+                    "ez_sync: \"{collection}\" is not a collection of this client"
+                )));
+            }
+            let keys = self.inner.db.key_config(&collection);
+            let key = match &op {
+                Op::Delete(key) => Some(key.clone()),
+                Op::Create(data) | Op::Update(data) => match data.as_object() {
+                    Some(row) => keys.key_of(row)?,
+                    None => return Err(Error("ez_sync: a write's data must be an object".into())),
+                },
+            };
+            let record_id = keys.record_id(key.as_ref())?;
+            let event = Event::new(collection.as_str(), op.clone()).with_event_id(id.as_str());
+            changes.push(Change::from_event(&event, &keys));
+            events.push(event);
+            stored.push(StoredEvent {
+                id,
+                collection,
+                record_id,
+                op,
+                created_at: now() as i64,
+            });
+        }
         let store = &self.inner.engine.store();
         let body: TxBody<'_> = Box::new(|tx| {
-            let event = event.clone();
+            let events = events.clone();
             let stored = stored.clone();
             Box::pin(async move {
-                tx.apply(&event).await?;
-                store.append_events(tx.sql(), &[stored]).await
+                for event in &events {
+                    tx.apply(event).await?;
+                }
+                store.append_events(tx.sql(), &stored).await
             })
         });
         let db = Db(self.inner.db.clone());
         db.transaction(body).await?;
-        let change = Change::from_event(&event, &keys);
         self.inner
             .reports
-            .send(SyncEvent::LocalChanges(vec![change.clone()]));
-        Ok(change)
+            .send(SyncEvent::LocalChanges(changes.clone()));
+        Ok(changes)
     }
 
     /// Outbox events not yet acknowledged by the server, parked ones included.

@@ -9,6 +9,7 @@ EzSync's sync engine, rewritten in Rust so one implementation serves the browser
 | `ezsync-wasm`        | wasm-bindgen glue, wrapped by `@ez-kits/sync-client-core`                                                                                     |
 | `ezsync`             | The native crate: a client over SQLite (rusqlite) with typed collections, a change stream, pause and resume, and the Durable Object transport |
 | `ezsync-macros`      | `#[derive(Collection)]`, re-exported by `ezsync`                                                                                              |
+| `ezsync-mobile`      | The native client for Swift and Kotlin, with the iOS and Android libraries around it. See its [README](ezsync-mobile/README.md)               |
 | `ezsync-conformance` | Scenario files both the TypeScript and the Rust core must pass, and their Rust model                                                          |
 
 ## Core modules

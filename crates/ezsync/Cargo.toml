@@ -20,17 +20,36 @@ futures-util = { version = "0.3", default-features = false, features = [
   "sink",
   "std",
 ], optional = true }
+rustls = { version = "0.23", default-features = false, features = [
+  "ring",
+  "std",
+  "tls12",
+], optional = true }
+webpki-roots = { version = "1", optional = true }
 
 [features]
 default = ["durable-object"]
 ## The Durable Object transport, over a WebSocket (`ws://` URLs).
 durable-object = ["dep:tokio-tungstenite", "dep:futures-util", "tokio/net", "tokio/macros"]
 ## `wss://` URLs, with rustls and the Mozilla root certificates.
-tls = ["durable-object", "tokio-tungstenite/rustls-tls-webpki-roots"]
+tls = [
+  "durable-object",
+  "dep:rustls",
+  "dep:webpki-roots",
+  "tokio-tungstenite/rustls-tls-webpki-roots",
+]
 
 [dev-dependencies]
 ezsync-conformance.workspace = true
-tokio = { version = "1", features = ["rt", "time", "sync", "macros", "test-util", "net"] }
+tokio = { version = "1", features = [
+  "rt",
+  "time",
+  "sync",
+  "macros",
+  "test-util",
+  "net",
+  "io-util",
+] }
 serde = { workspace = true, features = ["std"] }
 tokio-tungstenite = "0.30"
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }

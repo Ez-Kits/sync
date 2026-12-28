@@ -41,7 +41,7 @@ let client = Client::builder()
     .await?;
 ```
 
-Enable the `tls` feature for `wss://` URLs. Pushes go over the open socket only; while it is closed they wait and are retried.
+Enable the `tls` feature for `wss://` URLs. If your auth SDK gets tokens over the network, use `DurableObject::with_async_token`. Pushes go over the open socket only; while it is closed they wait and are retried.
 
 The client is single-threaded: create and use it inside a `tokio::task::LocalSet`.
 

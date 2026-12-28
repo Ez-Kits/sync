@@ -418,3 +418,29 @@ A transaction-based push and a stored copy of the server's row were rejected. Th
 - An app without an open window does not sync. A hidden window is enough, as long as the system does not suspend its page.
 - Every statement crosses from the page to Rust as JSON. Binary values travel as arrays of numbers, so large blobs are slow.
 - The crate is a Cargo workspace of its own and is not covered by `cargo test --workspace` at the root. A CI job tests it with real windows on Linux and Windows.
+
+## ADR-24: Swift and Kotlin apps call the native client on a thread of its own
+
+- **Status:** Accepted
+- **Date:** 2026-12-28 (branch `feature/ios-and-android`)
+
+**Context.** The `ezsync` crate (ADR-21) gives Rust apps a client that lives on one thread and is generic over Rust types. iOS and Android apps need it from Swift and Kotlin, on any thread, with their own row types, live lists and app lifecycle. A React Native library is to wrap these two later.
+
+**Decision.** `crates/ezsync-mobile` exports the client with UniFFI. A Swift package and an Android library in the same folder are the public API.
+
+- **A thread per client.** The engine keeps its single-threaded design. Calls are messages to its thread and answer as async functions, so the app's main thread never waits for the database.
+- **JSON across the boundary.** The rows are stored as JSON documents, so they cross as text. Each language maps them with its own tools, `Codable` and `kotlinx.serialization`. Both write absent values as `null`, because a missing field in an update means "unchanged".
+- **A hand-written API over generated bindings.** The generated code follows the Rust interface and cannot have typed collections, `AsyncStream` or `Flow`. The libraries hide it, so the interface can change without breaking apps.
+- **Live lists read again.** A change to a collection reads its rows again. Signals are merged while a read runs, so a slow screen skips states and never misses the last one.
+- **One client per file.** Two clients on one file would push the same outbox. The engine refuses to open a file twice in a process.
+- **No background sync.** The libraries pause when the app leaves the screen and resume when it returns. The outbox keeps every write in between.
+- **One version.** The mobile libraries are released with the crates, because every change to the engine changes them. The Swift package is a tag that holds only the package, since Swift Package Manager wants it at the root of a repository.
+- **Ring for TLS.** It adds less to an app than aws-lc and builds for phones without extra tools. It has no post-quantum key exchange.
+
+**Consequences.**
+
+- Reading a large collection copies all of it for each change. There are no queries on the device yet.
+- Numbers are JavaScript numbers, exact up to 2⁵³.
+- Only the Durable Object transport exists. Another backend has to be written in Rust.
+- The Swift package builds for Apple devices on macOS only. Its tests also run on Linux.
+- An app extension is another process and cannot share the app's file.

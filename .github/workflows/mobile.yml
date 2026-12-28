@@ -1,0 +1,117 @@
+name: Mobile
+
+# The Swift and Kotlin libraries, and the engine inside them. macOS runners only for these.
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/mobile.yml"
+      - "Cargo.lock"
+      - "Cargo.toml"
+      - "crates/**"
+      - "examples/android/**"
+      - "examples/ios/**"
+      - "packages/sync-durable-object/tests-native/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Both libraries on Linux, syncing two devices through the real Durable Object.
+  sync:
+    runs-on: ubuntu-24.04 # has Swift
+    env:
+      EZSYNC_SKIP_SETUP: 1
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v5
+      - uses: voidzero-dev/setup-vp@v1.22.0
+        with:
+          node-version: "24"
+          cache: true
+      - run: ./crates/ezsync-mobile/swift/build.sh
+      - name: Kotlin
+        run: >
+          node packages/sync-durable-object/tests-native/with-server.ts crates/ezsync-mobile/android
+          ./gradlew :client:test
+      - name: Swift
+        env:
+          LD_LIBRARY_PATH: ${{ github.workspace }}/target/debug
+        run: >
+          node packages/sync-durable-object/tests-native/with-server.ts crates/ezsync-mobile/swift
+          swift test -Xlinker "-L$GITHUB_WORKSPACE/target/debug"
+
+  # The Android library on an emulator, and the example app.
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android, armv7-linux-androideabi, x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v5
+      - run: ./gradlew :library:assembleRelease :library:assembleAndroidTest publishToMavenLocal
+        working-directory: crates/ezsync-mobile/android
+      - name: Check the engine for 16 KB pages
+        run: |
+          unzip -o -d "$RUNNER_TEMP/aar" crates/ezsync-mobile/android/library/build/outputs/aar/library-release.aar 'jni/*'
+          ls -l "$RUNNER_TEMP"/aar/jni/*/
+          for library in "$RUNNER_TEMP"/aar/jni/{arm64-v8a,x86_64}/libezsync_mobile.so; do
+            readelf -lW "$library" | awk '$1 == "LOAD" && strtonum($NF) < 16384 { bad = 1 } END { exit bad }'
+          done
+      - run: ./gradlew :app:assembleRelease
+        working-directory: examples/android
+      - name: Let the emulator use the processor's virtualization
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          working-directory: crates/ezsync-mobile/android
+          script: ./gradlew :library:connectedDebugAndroidTest
+
+  # The Swift package on macOS and in the iPhone simulator, and the example app.
+  ios:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios, aarch64-apple-ios-sim, x86_64-apple-ios, aarch64-apple-darwin, x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - run: ./build.sh release
+        working-directory: crates/ezsync-mobile/swift
+      - run: swift test
+        working-directory: crates/ezsync-mobile/swift
+      - name: Test in the iPhone simulator
+        working-directory: crates/ezsync-mobile/swift
+        run: |
+          simulator=$(xcrun simctl list devices available --json |
+            jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))][-1].udid')
+          xcodebuild test -scheme EzSync -destination "id=$simulator" -quiet
+      - name: Build the example app
+        working-directory: examples/ios
+        run: |
+          brew install xcodegen
+          xcodegen
+          xcodebuild build -project Todos.xcodeproj -scheme Todos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO -quiet

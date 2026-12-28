@@ -486,3 +486,106 @@ fn closes_and_errors_reconnect() {
         bad.pause();
     });
 }
+
+/// The first error of a client on `durable_object`.
+#[cfg(feature = "tls")]
+async fn first_error(durable_object: DurableObject) -> String {
+    let client = Client::builder()
+        .collection::<Todo>()
+        .durable_object(durable_object)
+        .build()
+        .await
+        .unwrap();
+    let mut events = client.subscribe();
+    client.start();
+    let error = tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            if let SyncEvent::Error(error) = events.recv().await.unwrap() {
+                return error;
+            }
+        }
+    });
+    let error = error.await.expect("an error in time");
+    client.pause();
+    error
+}
+
+#[test]
+fn tokens_that_take_time() {
+    local(async {
+        // The first token fails, the next is refused, and the refresh is accepted.
+        let script: Script = Rc::new(RefCell::new(|_, message| match message {
+            ClientMessage::Pull { .. } => vec![Reply::Send(ServerMessage::CaughtUp)],
+            ClientMessage::Push(request) => vec![Reply::Send(ServerMessage::PushResult {
+                request_id: request.request_id,
+                reply: PushReply::Unauthenticated,
+            })],
+            _ => vec![],
+        }));
+        let server = Server::start(script).await;
+        let calls = Rc::new(RefCell::new(0));
+        let counted = calls.clone();
+        let token = move || {
+            *counted.borrow_mut() += 1;
+            let call = *counted.borrow();
+            async move {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+                match call {
+                    1 => Err(ezsync::Error("signed out".into())),
+                    call => Ok(format!("token-{call}")),
+                }
+            }
+        };
+        let client = Client::builder()
+            .collection::<Todo>()
+            .durable_object(DurableObject::with_async_token(server.url.as_str(), token))
+            .build()
+            .await
+            .unwrap();
+        let mut events = client.subscribe();
+        client.start();
+        client
+            .insert(&Todo {
+                id: "1".into(),
+                title: "x".into(),
+            })
+            .await
+            .unwrap();
+        let mut errors = Vec::new();
+        until(|| {
+            while let Ok(event) = events.try_recv() {
+                if let SyncEvent::Error(error) = event {
+                    errors.push(error);
+                }
+            }
+            server.received.borrow().iter().any(
+                |message| matches!(message, ClientMessage::Auth { token } if token == "token-3"),
+            )
+        })
+        .await;
+        assert!(errors.contains(&"signed out".to_string()), "{errors:?}");
+        assert!(server.protocols.borrow()[0].ends_with("token-2"));
+        client.pause();
+    });
+}
+
+#[cfg(feature = "tls")]
+#[test]
+fn secure_urls_start_a_tls_handshake() {
+    local(async {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("wss://{}/sync", listener.local_addr().unwrap());
+        let hello = tokio::task::spawn_local(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut first = [0];
+            tokio::io::AsyncReadExt::read_exact(&mut socket, &mut first)
+                .await
+                .unwrap();
+            first[0]
+        });
+        let error = first_error(DurableObject::new(url, || "secret".into())).await;
+        // 22 is a TLS handshake record; the server hangs up on it.
+        assert_eq!(hello.await.unwrap(), 22);
+        assert!(!error.is_empty());
+    });
+}

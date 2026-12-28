@@ -1,0 +1,8 @@
+[bindings.kotlin]
+package_name = "org.ezkits.sync.ffi"
+cdylib_name = "ezsync_mobile"
+
+[bindings.swift]
+module_name = "EzSyncFFI"
+ffi_module_name = "ezsync_mobileFFI"
+ffi_module_filename = "ezsync_mobileFFI"
