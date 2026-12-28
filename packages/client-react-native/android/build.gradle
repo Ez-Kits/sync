@@ -1,0 +1,28 @@
+import groovy.json.JsonSlurper
+
+apply plugin: "com.android.library"
+apply plugin: "com.facebook.react"
+
+def ezsyncVersion = new JsonSlurper().parse(file("../package.json")).version
+
+def setting = { name, fallback -> rootProject.ext.has(name) ? rootProject.ext.get(name) : fallback }
+
+android {
+  namespace = "org.ezkits.sync.reactnative"
+  compileSdk = setting("compileSdkVersion", 36)
+
+  defaultConfig {
+    minSdk = setting("minSdkVersion", 24)
+  }
+
+  compileOptions {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+  }
+}
+
+dependencies {
+  implementation "com.facebook.react:react-android"
+  // The engine, in the version that this package was made with.
+  implementation "org.ez-kits:ezsync-android:$ezsyncVersion"
+}

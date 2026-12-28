@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "declaration": false,
+    "emitDeclarationOnly": false,
+    "lib": ["es2023", "DOM"],
+    "types": ["node", "react-native"]
+  },
+  "include": ["src", "tests", "tests-e2e/checks.ts"]
+}
