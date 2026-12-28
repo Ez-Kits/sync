@@ -122,6 +122,8 @@ The iOS and Android libraries wrap the crates, so they release with them, under 
 - The `publish-swift` job builds the engine for iPhone, simulator and Mac, adds it to the GitHub release `ezsync-v<version>`, and tags the Swift package as `<version>`. The tag points to a commit that holds only the package. The version is live as soon as the job passes.
 - The `publish-android` job uploads `org.ez-kits:ezsync-client` and `org.ez-kits:ezsync-android` to Maven Central. A maintainer then publishes the upload on [central.sonatype.com](https://central.sonatype.com/publishing/deployments). A published version can never be changed or removed. Without its secrets, the job warns and publishes nothing.
 
+- `@ez-kits/sync-client-react-native` goes to npm like the other packages, but always has the version of the crates: it installs exactly that version of the Swift package and the Android library. release-please keeps them together (`linked-versions` in `release-please-config.json`), so a change to the package alone releases all of them. Approve it on npm last, once the other two can be downloaded.
+
 #### One-time setup for Maven Central
 
 1. Sign in to [central.sonatype.com](https://central.sonatype.com), add the namespace `org.ez-kits`, and prove that you own `ez-kits.org` with the DNS record it shows.
