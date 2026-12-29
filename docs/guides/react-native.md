@@ -177,7 +177,7 @@ npm install drizzle-orm@1.0.0-rc.5
 
 `drizzleCollection` makes a collection from a Drizzle table, and `createDrizzle` reads the client's database:
 
-```ts file=sync.ts {12,25}
+```ts file=sync.ts {12,27}
 import { createSyncClient } from "@ez-kits/sync-client-react-native";
 import { createDrizzle, drizzleCollection } from "@ez-kits/sync-client-react-native/drizzle";
 import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
@@ -372,7 +372,7 @@ If your app already uses SQLite, the client can keep everything in that database
 
 With [expo-sqlite](https://docs.expo.dev/versions/latest/sdk/sqlite/), give the client a connection of its own:
 
-```ts file=sync.ts {8-9,12}
+```ts file=sync.ts {9,12}
 import { createSyncClient, expoSqliteAdapter, syncCollection } from "@ez-kits/sync-client-react-native";
 import { openDatabaseSync } from "expo-sqlite";
 
