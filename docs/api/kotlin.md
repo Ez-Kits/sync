@@ -12,7 +12,7 @@ Guide: [Android](../guides/android.md).
 
 ## `syncCollection`
 
-`syncCollection<Todo>("todos")` describes a collection of a `@Serializable` type. The first argument is its name on the server. Add the key's fields if the key is not `id`, several for a composite key: `syncCollection<Member>("members", "groupId", "userId")`.
+`syncCollection<Todo>("todos")` describes a collection of a `@Serializable` type. The first argument is its name on the server. Add the key's fields if the key is not `id`, several for a composite key: `syncCollection<Member>("members", "groupId", "userId")`. `table = "todos"` keeps the rows in that table, with a column for each property. Without it, they are kept as JSON.
 
 ## `SyncClient.open`
 
@@ -22,9 +22,10 @@ Guide: [Android](../guides/android.md).
 | `name`        | `String`                  | The file's name among the app's databases. Required.            |
 | `collections` | `List<SyncCollection<*>>` | The client's collections. Required.                             |
 | `servers`     | `List<SyncServer>`        | Where to sync. Default: none, only on the device                |
+| `migrations`  | `List<String>`            | SQL that creates and changes your tables. Each runs once per database. Default: none |
 | `resolver`    | `ConflictResolver?`       | Decides conflicts. Default: `null`, local writes win            |
 
-A second `open` takes a `path` instead of `context` and `name`. A `null` path keeps the data in memory.
+A second `open` takes a `path` instead of `context` and `name`. A `null` path keeps the data in memory. A third takes a [`DatabaseAdapter`](#databaseadapter), to keep the data in your own database, and no `migrations`.
 
 A `SyncServer` is a `DurableObject` or a [`SyncAdapter`](#syncadapter). One server at most can go without `collections`: it syncs those that no other server lists.
 
@@ -56,6 +57,19 @@ Make changes with `RemoteChange.save(todos, row, rev)`, `RemoteChange.save("todo
 
 A `PushBatch` has the `writes`, the `clientId` of this device's database, and `accept(writes)` for a batch that you send in parts. A `PendingWrite` has an `id`, `collection`, `kind`, `recordId`, `key`, `data` and `rev`.
 
+## `DatabaseAdapter`
+
+An interface for your own SQLite database, version 3.24 or newer. See [Keep the data in your own database](../guides/android.md#keep-the-data-in-your-own-database).
+
+`transaction(work)` runs `work` in one transaction that can write, commits when it returns, and rolls back when it throws. `work` takes a `DatabaseTransaction` of yours:
+
+| Member                    | Meaning                                                               |
+| ------------------------- | --------------------------------------------------------------------- |
+| `execute(sql, arguments)` | Runs a statement that returns no rows.                                |
+| `query(sql, arguments)`   | Runs a query, and returns rows of values in the order of its columns. |
+
+A value is `null`, a `Long`, a `Double` or a `String`. Placeholders are `?1`, `?2` and so on.
+
 ## Sync
 
 | Member               | What it does                                                                     |
@@ -65,6 +79,8 @@ A `PushBatch` has the `writes`, the `clientId` of this device's database, and `a
 | `pushNow()`          | Tries to send waiting writes now.                                                |
 | `events`             | A `SharedFlow<SyncEvent>` of what happens from now on.                           |
 | `write { }`          | Saves several writes together, or none, with `insert`, `update` and `delete`.    |
+| `query<Todo>(sql, ...)` | Runs a `SELECT` on your tables, with the values of its placeholders.          |
+| `liveQuery(todos) { }` | A `Flow` of the block's result, again after each change to the listed collections. None means all. |
 | `collection(todos)`  | A `CollectionClient`, which reads and writes one collection.                     |
 | `close()`            | Stops syncing and closes the file.                                               |
 
