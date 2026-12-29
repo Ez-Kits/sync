@@ -1,0 +1,9 @@
+{
+  "expo": {
+    "name": "Todos",
+    "slug": "ezsync-todos",
+    "version": "1.0.0",
+    "ios": { "bundleIdentifier": "org.ezkits.example.reactnative" },
+    "android": { "package": "org.ezkits.example.reactnative" }
+  }
+}

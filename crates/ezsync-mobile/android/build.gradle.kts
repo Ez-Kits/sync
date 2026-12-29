@@ -1,3 +1,7 @@
+import org.jetbrains.kotlin.gradle.dsl.KotlinBaseExtension
+import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
+import org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask
+
 // Every plugin loads here once. The Android plugin then compiles with this Kotlin instead of its own older one.
 buildscript {
     // Only with the Android SDK, as in settings.gradle.kts.
@@ -24,4 +28,17 @@ subprojects {
     group = "org.ez-kits"
     // One version for every crate and both mobile libraries.
     version = rootDir.resolve("../../version.txt").readText().trim()
+
+    // Kotlin reads libraries up to its next minor version, and React Native apps still have 2.2. So
+    // the libraries and their dependencies stay readable to that; an app can bring newer ones.
+    tasks.withType<KotlinCompilationTask<*>>().configureEach {
+        compilerOptions {
+            languageVersion = KotlinVersion.KOTLIN_2_3
+            apiVersion = KotlinVersion.KOTLIN_2_2
+        }
+    }
+    // The last plugin that both apply, so Kotlin is there.
+    pluginManager.withPlugin("com.vanniktech.maven.publish") {
+        extensions.configure<KotlinBaseExtension> { coreLibrariesVersion = "2.2.20" }
+    }
 }

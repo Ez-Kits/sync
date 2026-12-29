@@ -40,8 +40,9 @@ java {
 }
 
 dependencies {
+    // For the Kotlin of ../build.gradle.kts, like everything here that apps get.
     api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
-    api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
+    api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
     // Android needs the .aar of JNA instead, which the Android library brings.
     compileOnly("net.java.dev.jna:jna:5.19.1")
     testImplementation("net.java.dev.jna:jna:5.19.1")

@@ -54,12 +54,13 @@ client.startSync();
 | `@ez-kits/sync-durable-object`                | Your own sync server on Cloudflare Durable Objects, and its adapter       |
 | `@ez-kits/sync-client-conflict-resolution`    | Ready-made conflict policies: last write wins, field merge, and others    |
 
-Native mobile apps use one library with the same engine, which syncs with a Durable Object:
+Mobile apps use one library with the same engine:
 
-| Library                      | For                                                                    |
-| ---------------------------- | ---------------------------------------------------------------------- |
-| `EzSync` (Swift package)     | [iOS](https://ez-kits.org/sync/docs/guides/ios) apps in Swift          |
-| `org.ez-kits:ezsync-android` | [Android](https://ez-kits.org/sync/docs/guides/android) apps in Kotlin |
+| Library                             | For                                                                             |
+| ----------------------------------- | ------------------------------------------------------------------------------- |
+| `EzSync` (Swift package)            | [iOS](https://ez-kits.org/sync/docs/guides/ios) apps in Swift                   |
+| `org.ez-kits:ezsync-android`        | [Android](https://ez-kits.org/sync/docs/guides/android) apps in Kotlin          |
+| `@ez-kits/sync-client-react-native` | [React Native](https://ez-kits.org/sync/docs/guides/react-native) and Expo apps |
 
 A typical web app installs the core, one DB adapter, one storage engine and one sync adapter. Your app configures authentication and security rules for its backend; EzSync does not manage them.
 

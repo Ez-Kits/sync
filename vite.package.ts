@@ -7,6 +7,8 @@ interface PackageConfigOptions {
   source?: string;
   /** Folder of the build. Defaults to `dist`. */
   outDir?: string;
+  /** Extension of the built files. Defaults to `mjs`. */
+  extension?: "js";
   /** Entries built as one CommonJS file each, e.g. a sandboxed Electron preload script. */
   commonjsEntry?: string[];
   /** Replaces the default test files, for a second config that runs other tests. */
@@ -38,6 +40,7 @@ export function definePackageConfig(options: PackageConfigOptions = {}) {
   const build = {
     dts: { generator: "tsgo" as const },
     outDir,
+    ...(options.extension && { fixedExtension: false }),
     entry: entry ?? [`${source}/index.ts`],
   };
   return defineConfig({

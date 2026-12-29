@@ -6,6 +6,7 @@ export default defineConfig({
       "./packages/client-core",
       "./packages/client-drizzle",
       "./packages/client-react",
+      "./packages/client-react-native",
       "./packages/client-typeorm",
       "./packages/client-firebase",
       "./packages/client-conflict-resolution",
@@ -32,7 +33,12 @@ export default defineConfig({
     "*": "vp check --fix",
   },
   // The demos in docs import the code of the guides, which only ez-kits can do. Its check runs them.
-  lint: { ignorePatterns: ["docs/demos/**"], options: { typeAware: true, typeCheck: true } },
+  // The React Native example is not in the workspace, so its packages are missing here: Expo pins
+  // its own React and TypeScript. packages/client-react-native/tests-e2e/run.ts type checks it.
+  lint: {
+    ignorePatterns: ["docs/demos/**", "examples/react-native/**", "**/tests-e2e/App.tsx"],
+    options: { typeAware: true, typeCheck: true },
+  },
   fmt: {
     ignorePatterns: [
       // release-please writes these two in its own format on every release PR.

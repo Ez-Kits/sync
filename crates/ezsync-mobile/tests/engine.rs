@@ -185,6 +185,18 @@ async fn one_engine_per_file_until_closed() {
     }
     reopened.unwrap().0.shutdown().await;
 
+    // Every close waits for the file, not only the first one.
+    for _ in 0..50 {
+        let (engine, _) = local(Some(path)).await.unwrap();
+        let mut first = std::pin::pin!(engine.shutdown());
+        tokio::select! {
+            biased;
+            () = &mut first => {}
+            () = std::future::ready(()) => {}
+        }
+        engine.shutdown().await;
+    }
+
     // A failed open releases the file.
     let broken = folder.join("broken.db");
     std::fs::write(&broken, "not a database, but long enough to be read as one").unwrap();

@@ -13,7 +13,15 @@
     { "type": "refactor", "section": "Refactors", "hidden": true },
     { "type": "chore", "section": "Miscellaneous", "hidden": true }
   ],
-  "plugins": ["node-workspace"],
+  "plugins": [
+    "node-workspace",
+    {
+      "type": "linked-versions",
+      "groupName": "native libraries",
+      "components": ["ezsync", "sync-client-react-native"],
+      "merge": false
+    }
+  ],
   "packages": {
     "packages/client-core": {},
     "packages/client-drizzle": {},
@@ -28,6 +36,7 @@
     "packages/client-conflict-resolution": {},
     "packages/client-firebase": {},
     "packages/sync-durable-object": {},
+    "packages/client-react-native": { "initial-version": "0.5.0" },
     "packages/client-storage-tauri": {
       "extra-files": [
         { "type": "generic", "path": "Cargo.toml" },

@@ -63,6 +63,7 @@
         "guides/tauri",
         "guides/ios",
         "guides/android",
+        "guides/react-native",
         "guides/database-schema",
         "guides/storage-engines",
         "guides/syncing",
@@ -106,6 +107,7 @@
         "api/storage-tauri",
         "api/swift",
         "api/kotlin",
+        "api/react-native",
         "api/firebase",
         "api/durable-object",
         "api/conflict-resolution"

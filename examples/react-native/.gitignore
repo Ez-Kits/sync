@@ -1,0 +1,6 @@
+.expo/
+expo-env.d.ts
+package-lock.json
+# `expo prebuild` makes these.
+/android
+/ios

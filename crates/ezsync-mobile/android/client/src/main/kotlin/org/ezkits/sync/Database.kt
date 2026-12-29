@@ -6,6 +6,7 @@ import kotlinx.serialization.descriptors.PolymorphicKind
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.descriptors.StructureKind
+import kotlinx.serialization.encoding.CompositeDecoder
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -123,9 +124,9 @@ internal fun SerialDescriptor.table(name: String): TableConfig {
 @OptIn(ExperimentalSerializationApi::class)
 internal fun SerialDescriptor.fromColumns(row: JsonObject): JsonObject = JsonObject(
     row.mapValues { (name, value) ->
-        val index = getElementIndex(name)
-        val isField = kind == StructureKind.CLASS && index in 0 until elementsCount
-        val column = if (isField) getElementDescriptor(index).columnKind() else ColumnKind.PLAIN
+        // A map or a JsonObject has no fields, and older serialization versions throw when asked for one.
+        val index = if (kind == StructureKind.CLASS) getElementIndex(name) else CompositeDecoder.UNKNOWN_NAME
+        val column = if (index >= 0) getElementDescriptor(index).columnKind() else ColumnKind.PLAIN
         when {
             value !is JsonPrimitive || value is JsonNull -> value
             column == ColumnKind.BOOLEAN && !value.isString && value.booleanOrNull == null ->

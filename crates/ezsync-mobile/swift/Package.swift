@@ -14,7 +14,11 @@ let engine: Target = .binaryTarget(name: "ezsync_mobileFFI", path: "Engine/ezsyn
 let package = Package(
     name: "EzSync",
     platforms: [.iOS(.v15), .macOS(.v12)],
-    products: [.library(name: "EzSync", targets: ["EzSync"])],
+    products: [
+        .library(name: "EzSync", targets: ["EzSync"]),
+        // For the React Native package only: apps use `EzSync`.
+        .library(name: "EzSyncFFI", targets: ["EzSyncFFI"]),
+    ],
     targets: [
         engine,
         .target(name: "EzSyncFFI", dependencies: ["ezsync_mobileFFI"]),

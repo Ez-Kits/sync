@@ -1,0 +1,47 @@
+import { localWins, mergeFields } from "@ez-kits/sync-client-conflict-resolution";
+import type {
+  CollectionConfig,
+  PushConflictError as CoreConflict,
+  SyncAdapterFor,
+} from "@ez-kits/sync-client-core";
+import { expectTypeOf, test } from "vite-plus/test";
+import {
+  createSyncClient,
+  type LiveResult,
+  type SyncAdapter,
+  syncCollection,
+  useRow,
+  useRows,
+} from "../../src";
+
+interface Todo {
+  id: string;
+  title: string;
+}
+const todos = syncCollection<Todo>("todos");
+const client = createSyncClient({ database: null, collections: [todos] });
+
+test("rows have the collection's type", () => {
+  expectTypeOf(useRows(client, todos)).toEqualTypeOf<LiveResult<Todo[]>>();
+  expectTypeOf(useRow(client, todos, "a").data).toEqualTypeOf<Todo | undefined>();
+  expectTypeOf(client.collection(todos).get("a")).resolves.toEqualTypeOf<Todo | undefined>();
+  // @ts-expect-error a row needs all of its fields
+  void client.collection(todos).insert({ id: "a" });
+  void client.collection(todos).update({ id: "a", title: "one" });
+  // @ts-expect-error not a field of the row
+  syncCollection<Todo>("todos", { key: "code" });
+});
+
+test("adapters and conflict policies of the web client fit", () => {
+  type Todos = CollectionConfig<"todos", unknown, Partial<Todo>, Todo, Todo, "id", string>;
+  type WebAdapter = SyncAdapterFor<readonly [Todos], string>;
+  expectTypeOf<WebAdapter>().toExtend<SyncAdapter>();
+  expectTypeOf<CoreConflict["events"]>().toExtend<{ rev?: number }[]>();
+  createSyncClient({ database: null, collections: [todos], resolveConflict: localWins() });
+  const resolveConflict = mergeFields({
+    fields: {},
+    onMissingLocal: "remote",
+    onRemoteDelete: "remote",
+  });
+  createSyncClient({ database: null, collections: [todos], resolveConflict });
+});

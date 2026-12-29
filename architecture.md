@@ -469,3 +469,30 @@ A transaction-based push and a stored copy of the server's row were rejected. Th
 - Tables have no foreign keys between synced collections, because rows arrive in any order.
 - A field that got its column later is empty until the server sends the row again, as on the web.
 - `Client::row`, `rows` and `query` of the crate answer at once, and so only work with its own database. `fetch_row` and `fetch_rows` work with both.
+
+## ADR-26: React Native drives the native client with messages
+
+- **Status:** Accepted
+- **Date:** 2026-12-28 (branch `feature/react-native`)
+
+**Context.** React Native apps should use the engine of the iOS and Android libraries (ADR-24). Hermes, its JavaScript engine, has no WebAssembly, so `@ez-kits/sync-client-core` cannot run there. The engine also calls the app: for tokens, conflicts and the app's own sync adapters. A native module can send events to JavaScript, but cannot call a function and wait for its promise.
+
+**Decision.** `crates/ezsync-mobile` exports a `Bridge`: a client behind one channel of JSON messages. `@ez-kits/sync-client-react-native` in `packages/client-react-native` is the other end of it.
+
+- **The native modules carry text.** They have one method and one event, and no logic. What could differ between the platforms is in Rust and TypeScript, where it is tested on any computer: the package's native tests run it on the real engine without a phone.
+- **Requests have ids.** The engine asks for a token, a decision, a pull or a push with an id, and JavaScript answers later. A cancel message ends a pull.
+- **Not a wrapper of the Swift and Kotlin APIs.** Their typed rows and async sequences would have to be taken apart again, once per platform.
+- **The web's `SyncAdapter`.** The type is copied, not imported, so an adapter or a conflict policy written for the web client fits, and the package has no dependency on the core.
+- **A module in Java.** Apps compile with the Kotlin that their React Native version brings. Java has no such limit. The Kotlin libraries are built for Kotlin 2.2 and newer for the same reason.
+- **Live queries are in JavaScript.** The engine runs the SQL (ADR-25) and tells what changed; the package runs the app's query again. So a query can be any code, such as Drizzle or the app's own library.
+- **The app's own database.** A transaction is one request. JavaScript then asks for one statement after the other, each time with the rows of the last one, until the engine says to commit. A client opens outside the bridge's loop, since that already runs statements.
+- **Drizzle without the web adapter.** `@ez-kits/sync-client-drizzle-adapter` needs the core. Here the engine writes the rows, so `drizzleCollection` only describes the table and `createDrizzle` only reads.
+- **One version.** The package pins the Swift package and the Android library of its own version, because both ends of the channel change together.
+
+**Consequences.**
+
+- Every row crosses as JSON, and a live list reads its collection again after a change. Reads are merged while one runs, and unchanged rows keep their identity, so React renders only what changed.
+- A reload of the JavaScript closes the engine. A new one waits until the old one released its files.
+- The web's ORM adapters and the Firebase adapters need the core, so they do not run in React Native.
+- In the app's own database, each statement crosses to JavaScript and back.
+- iOS needs CocoaPods, whose React Native helper adds the Swift package to the app.
