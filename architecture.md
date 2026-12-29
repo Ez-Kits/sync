@@ -460,6 +460,7 @@ A transaction-based push and a stored copy of the server's row were rejected. Th
 - **An adapter only runs SQL in a transaction.** On the web an adapter also implements every row operation. Here the engine does that, so an adapter for a library is about 40 lines.
 - **The adapter asks the engine for statements.** In most libraries a transaction is a closure that runs from start to end on a thread of theirs. So the closure takes one statement after the other until the engine commits, and the engine never calls into the library. This fits closures that block (GRDB, SQLDelight) and those that suspend (Room).
 - **A live query is any code.** It runs again after a commit to one of its collections. In the client's own database that code is `query` with SQL. In the app's database it is the app's library.
+- **The engine hides its SQLite.** In an iPhone app everything is linked together, so the engine's own SQLite would replace the system's for other libraries, in part. The build leaves only the functions that Swift calls visible.
 - **`query` only reads.** A write would not sync, so SQLite's own check refuses it.
 
 **Consequences.**
