@@ -61,6 +61,7 @@
 //! ```
 
 mod client;
+mod database;
 #[cfg(feature = "durable-object")]
 mod durable_object;
 mod runtime;
@@ -70,6 +71,7 @@ mod value;
 pub use client::{
     Change, ChangeKind, Client, ClientBuilder, Collection, Conflict, Error, Resolution, SyncEvent,
 };
+pub use database::{DatabaseAdapter, DatabaseTransaction, SqlValue, Table, TransactionBody};
 #[cfg(feature = "durable-object")]
 pub use durable_object::DurableObject;
 pub use ezsync_core as core;
@@ -77,4 +79,5 @@ pub use ezsync_core::pull_state::CollectionPullState;
 pub use ezsync_core::PrimaryKey;
 pub use ezsync_macros::Collection;
 pub use ezsync_protocol as protocol;
+pub use sqlite::QueryRows;
 pub use value::{from_core, to_core};

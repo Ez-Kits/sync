@@ -51,6 +51,27 @@ pub struct CollectionConfig {
     pub name: String,
     /// The primary key's fields: one, or several for a composite key.
     pub key: Vec<String>,
+    /// The table that holds its rows; JSON documents without one.
+    pub table: Option<TableConfig>,
+}
+
+/// A table with a column for each field to keep.
+#[derive(Clone, Debug, uniffi::Record)]
+pub struct TableConfig {
+    /// Its name.
+    pub name: String,
+    /// The columns that hold `0` or `1` for a boolean, next to those declared as `BOOLEAN`.
+    pub booleans: Vec<String>,
+    /// The columns that hold JSON text, next to those declared as `JSON`.
+    pub json: Vec<String>,
+}
+
+impl From<&TableConfig> for ezsync::Table {
+    fn from(config: &TableConfig) -> ezsync::Table {
+        let table = ezsync::Table::new(config.name.as_str());
+        let table = config.booleans.iter().fold(table, ezsync::Table::boolean);
+        config.json.iter().fold(table, ezsync::Table::json)
+    }
 }
 
 impl CollectionConfig {
@@ -69,6 +90,17 @@ pub struct EngineConfig {
     pub path: Option<String>,
     /// The client's collections.
     pub collections: Vec<CollectionConfig>,
+    /// SQL that creates and changes the app's tables; each runs once per database, in order.
+    pub migrations: Vec<String>,
+}
+
+/// The rows a query found, by position. Two columns can have the same name.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct QueryRows {
+    /// The names of the columns, in `SELECT` order.
+    pub columns: Vec<String>,
+    /// The rows as a JSON array of arrays.
+    pub rows: String,
 }
 
 /// Where collections sync. One without a server stays on the device.

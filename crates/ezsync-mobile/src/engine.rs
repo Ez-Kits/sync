@@ -13,9 +13,10 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::task::LocalSet;
 
 use crate::adapter::AdapterTransport;
+use crate::database::{AppDatabase, DatabaseAdapter};
 use crate::types::{
     Change, CollectionConfig, Conflict, ConflictResolver, EngineConfig, EngineEvent, EventListener,
-    PullState, Resolution, Server, SyncError, Write,
+    PullState, QueryRows, Resolution, Server, SyncError, Write,
 };
 
 type LocalFuture = Pin<Box<dyn Future<Output = ()>>>;
@@ -72,13 +73,15 @@ pub struct Engine {
     collections: Vec<CollectionConfig>,
 }
 
-/// Open the database and return its engine, not syncing yet ([`Engine::start`]).
+/// Open the database and return its engine, not syncing yet ([`Engine::start`]). With `database`,
+/// everything is kept in the app's own.
 #[uniffi::export]
 pub async fn open_engine(
     config: EngineConfig,
     listener: Arc<dyn EventListener>,
     resolver: Option<Arc<dyn ConflictResolver>>,
     servers: Vec<Server>,
+    database: Option<Arc<dyn DatabaseAdapter>>,
 ) -> Result<Arc<Engine>, SyncError> {
     let claim = config.path.as_deref().map(FileClaim::new).transpose()?;
     let collections = config.collections.clone();
@@ -93,7 +96,7 @@ pub async fn open_engine(
                 .map(|runtime| {
                     // Dropping the tasks with the set closes the database.
                     LocalSet::new().block_on(&runtime, async {
-                        match build(config, resolver, servers).await {
+                        match build(config, resolver, servers, database).await {
                             Ok(client) => {
                                 Ended::Closed(serve(client, listener, inbox, ready).await)
                             }
@@ -135,13 +138,20 @@ async fn build(
     config: EngineConfig,
     resolver: Option<Arc<dyn ConflictResolver>>,
     servers: Vec<Server>,
+    database: Option<Arc<dyn DatabaseAdapter>>,
 ) -> Result<Client, SyncError> {
-    let mut builder = Client::builder();
+    let mut builder = Client::builder().migrations(config.migrations);
+    if let Some(adapter) = database {
+        builder = builder.database(AppDatabase(adapter));
+    }
     if let Some(path) = config.path {
         builder = builder.path(path);
     }
     for collection in &config.collections {
         builder = builder.dynamic_collection(collection.name.as_str(), collection.primary_key());
+        if let Some(table) = &collection.table {
+            builder = builder.table(collection.name.as_str(), table);
+        }
     }
     let claimed: Vec<&String> = servers
         .iter()
@@ -315,16 +325,43 @@ impl Engine {
     /// key's fields.
     pub async fn get(&self, collection: String, key: String) -> Result<Option<String>, SyncError> {
         let key = to_core(&serde_json::from_str(&key)?);
-        self.call(
-            |client| async move { Ok(client.row(&collection, &key)?.map(|row| row.to_string())) },
-        )
+        self.call(|client| async move {
+            Ok(client
+                .fetch_row(&collection, &key)
+                .await?
+                .map(|row| row.to_string()))
+        })
         .await
     }
 
-    /// Every row of a collection as a JSON array, in the order of their keys as text.
+    /// Every row of a collection as a JSON array, in the order of their keys.
     pub async fn all(&self, collection: String) -> Result<String, SyncError> {
         self.call(|client| async move {
-            Ok(serde_json::Value::Array(client.rows(&collection)?).to_string())
+            Ok(serde_json::Value::Array(client.fetch_rows(&collection).await?).to_string())
+        })
+        .await
+    }
+
+    /// Run a `SELECT` on the app's tables: a JSON array of objects. `arguments` is a JSON array.
+    pub async fn query(&self, sql: String, arguments: String) -> Result<String, SyncError> {
+        let arguments: Vec<serde_json::Value> = serde_json::from_str(&arguments)?;
+        self.call(|client| async move {
+            let rows = client.query::<serde_json::Value>(&sql, &arguments)?;
+            Ok(serde_json::Value::Array(rows).to_string())
+        })
+        .await
+    }
+
+    /// [`Engine::query`] with the columns by position, for query builders.
+    pub async fn query_rows(&self, sql: String, arguments: String) -> Result<QueryRows, SyncError> {
+        let arguments: Vec<serde_json::Value> = serde_json::from_str(&arguments)?;
+        self.call(|client| async move {
+            let found = client.query_rows(&sql, &arguments)?;
+            let rows = found.rows.into_iter().map(serde_json::Value::Array);
+            Ok(QueryRows {
+                columns: found.columns,
+                rows: serde_json::Value::Array(rows.collect()).to_string(),
+            })
         })
         .await
     }

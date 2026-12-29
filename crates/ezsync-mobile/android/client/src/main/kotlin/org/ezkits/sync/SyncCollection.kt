@@ -16,11 +16,14 @@ internal val rowJson = Json {
  *
  * @property name The collection's name, as the server knows it.
  * @property key The fields of the primary key: one, or several for a composite key.
+ * @property table The table that holds its rows, with a column for each field to keep, named like
+ *   the field. [SyncClient.query] can read it. Without a table, rows are kept as JSON.
  */
 public class SyncCollection<T : Any>(
     public val name: String,
     internal val serializer: KSerializer<T>,
     public val key: List<String> = listOf("id"),
+    public val table: String? = null,
 ) {
     internal fun encode(row: T): String = rowJson.encodeToString(serializer, row)
 
@@ -33,7 +36,8 @@ public class SyncCollection<T : Any>(
  * ```
  * val todos = syncCollection<Todo>("todos")
  * val members = syncCollection<Member>("members", "groupId", "userId") // a composite key
+ * val notes = syncCollection<Note>("notes", table = "notes") // in a table of its own
  * ```
  */
-public inline fun <reified T : Any> syncCollection(name: String, vararg key: String): SyncCollection<T> =
-    SyncCollection(name, serializer<T>(), key.toList().ifEmpty { listOf("id") })
+public inline fun <reified T : Any> syncCollection(name: String, vararg key: String, table: String? = null): SyncCollection<T> =
+    SyncCollection(name, serializer<T>(), key.toList().ifEmpty { listOf("id") }, table)

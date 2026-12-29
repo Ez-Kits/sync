@@ -14,6 +14,8 @@ import kotlinx.coroutines.withContext
  * @param name The file's name, such as `todos.db`, among the app's databases.
  * @param collections The client's collections.
  * @param servers Where to sync. A collection that none of them syncs stays on the device.
+ * @param migrations SQL that creates and changes your tables. Each runs once per database, in this
+ *   order. Add new ones at the end, and never change one that users already ran.
  * @param resolver Decides conflicts. Without one, local writes win.
  */
 public suspend fun SyncClient.Companion.open(
@@ -21,12 +23,13 @@ public suspend fun SyncClient.Companion.open(
     name: String,
     collections: List<SyncCollection<*>>,
     servers: List<SyncServer> = emptyList(),
+    migrations: List<String> = emptyList(),
     resolver: ConflictResolver? = null,
 ): SyncClient {
     val file = withContext(Dispatchers.IO) {
         context.getDatabasePath(name).also { it.parentFile?.mkdirs() }
     }
-    return open(file.path, collections, servers, resolver)
+    return open(file.path, collections, servers, migrations, resolver)
 }
 
 /**
