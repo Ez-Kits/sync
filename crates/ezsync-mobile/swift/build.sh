@@ -67,8 +67,10 @@ hide() {
     -Wl,-exported_symbols_list,"$generated/exports" "$input" -o "$object"
   rm -f "$output"
   xcrun libtool -static "$object" -o "$output"
-  if nm -gU "$output" | grep -E ' _(sqlite3|rust)_'; then
-    echo "The engine for $target still shows these functions to the app." >&2
+  # `--no-llvm-bc`: Rust's bitcode is newer than Xcode's `nm`, which otherwise can't read the object.
+  xcrun nm -gUj --no-llvm-bc "$object" | sort -u >"$generated/visible"
+  if ! diff <(sort -u "$generated/exports") "$generated/visible" >&2; then
+    echo "The engine for $target must show the app only the functions that Swift calls." >&2
     exit 1
   fi
 }
