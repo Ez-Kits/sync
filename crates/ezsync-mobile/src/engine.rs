@@ -85,7 +85,7 @@ pub async fn open_engine(
 ) -> Result<Arc<Engine>, SyncError> {
     let claim = config.path.as_deref().map(FileClaim::new).transpose()?;
     let collections = config.collections.clone();
-    let (messages, inbox) = mpsc::unbounded_channel();
+    let (messages, mut inbox) = mpsc::unbounded_channel();
     let (ready, opened) = oneshot::channel();
     std::thread::Builder::new()
         .name("ezsync".into())
@@ -98,14 +98,16 @@ pub async fn open_engine(
                     LocalSet::new().block_on(&runtime, async {
                         match build(config, resolver, servers, database).await {
                             Ok(client) => {
-                                Ended::Closed(serve(client, listener, inbox, ready).await)
+                                Ended::Closed(serve(client, listener, &mut inbox, ready).await)
                             }
                             Err(error) => Ended::Unopened(ready, error),
                         }
                     })
                 });
-            // Answer last, so the file can be opened again by then.
+            // Answer last, so the file can be opened again by then. Dropping the inbox answers
+            // everyone else who closed the client.
             drop(claim);
+            drop(inbox);
             match ended {
                 Ok(Ended::Closed(Some(done))) => drop(done.send(())),
                 Ok(Ended::Unopened(ready, error)) => drop(ready.send(Err(error))),
@@ -241,7 +243,7 @@ enum Ended {
 async fn serve(
     client: Client,
     listener: Arc<dyn EventListener>,
-    mut inbox: mpsc::UnboundedReceiver<Message>,
+    inbox: &mut mpsc::UnboundedReceiver<Message>,
     ready: oneshot::Sender<Result<(), SyncError>>,
 ) -> Option<oneshot::Sender<()>> {
     let mut events = client.subscribe();
