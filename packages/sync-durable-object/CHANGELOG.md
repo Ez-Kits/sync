@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.2](https://github.com/Ez-Kits/sync/compare/sync-durable-object-v0.2.1...sync-durable-object-v0.2.2) (2026-12-29)
+
+
+### Features
+
+* add swift and kotlin libraries for ios and android ([#52](https://github.com/Ez-Kits/sync/issues/52)) ([627767a](https://github.com/Ez-Kits/sync/commit/627767a58a7320bf02ee6d094541a79393501074))
+
 ## [0.2.1](https://github.com/Ez-Kits/sync/compare/sync-durable-object-v0.2.0...sync-durable-object-v0.2.1) (2026-12-27)
 
 
