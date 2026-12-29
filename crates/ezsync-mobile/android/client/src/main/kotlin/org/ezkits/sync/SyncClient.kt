@@ -8,9 +8,15 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.serializer
 import org.ezkits.sync.ffi.CollectionConfig
 import org.ezkits.sync.ffi.Engine
 import org.ezkits.sync.ffi.EngineConfig
@@ -57,9 +63,50 @@ public class SyncClient private constructor(
 
     /** The rows of one of the client's collections. */
     public fun <T : Any> collection(collection: SyncCollection<T>): CollectionClient<T> {
-        val changed = state.collections[collection.name]
-            ?: throw IllegalArgumentException("\"${collection.name}\" is not a collection of this client")
+        val changed = state(collection)
         return CollectionClient(this, engine, collection, changed.version, changed.pull.asStateFlow())
+    }
+
+    private fun state(collection: SyncCollection<*>) = state.collections[collection.name]
+        ?: throw IllegalArgumentException("\"${collection.name}\" is not a collection of this client")
+
+    /**
+     * Run a `SELECT` on the tables of the client's database, and read each row as a [T] by the names
+     * of its columns. Arguments are strings, numbers, booleans or `null`.
+     *
+     * ```
+     * val open = client.query<Todo>("SELECT * FROM todos WHERE done = ? ORDER BY title", false)
+     * ```
+     *
+     * With a [DatabaseAdapter], read your database with its own library instead.
+     */
+    public suspend inline fun <reified T : Any> query(sql: String, vararg arguments: Any?): List<T> =
+        query(serializer<T>(), sql, arguments.toList())
+
+    /** [query] with the serializer of the rows' type. */
+    public suspend fun <T : Any> query(serializer: KSerializer<T>, sql: String, arguments: List<Any?>): List<T> {
+        val rows = fromEngine { engine.query(sql, arguments(arguments)) }
+        return rowJson.decodeFromString(ListSerializer(JsonObject.serializer()), rows)
+            .map { rowJson.decodeFromJsonElement(serializer, serializer.descriptor.fromColumns(it)) }
+    }
+
+    /**
+     * The result of [query] now, and again after each change to one of the [collections], from this
+     * app or from the server. List every collection that the query reads; none means all of them. A
+     * result equal to the one before is left out.
+     *
+     * ```
+     * client.liveQuery(todos) { query<Todo>("SELECT * FROM todos WHERE done = ?", false) }
+     * ```
+     *
+     * It ends with an error if [query] throws.
+     */
+    public fun <T> liveQuery(vararg collections: SyncCollection<*>, query: suspend SyncClient.() -> T): Flow<T> {
+        val changed = if (collections.isEmpty()) state.collections.values else collections.map(::state)
+        return combine(changed.map { it.version }) { it.sum() }
+            .conflate()
+            .map { query() }
+            .distinctUntilChanged()
     }
 
     /**
@@ -97,18 +144,56 @@ public class SyncClient private constructor(
          * @param path The database file; `null` keeps the data in memory, for tests.
          * @param collections The client's collections.
          * @param servers Where to sync. A collection that none of them syncs stays on the device.
+         * @param migrations SQL that creates and changes your tables. Each runs once per database, in
+         *   this order. Add new ones at the end, and never change one that users already ran.
          * @param resolver Decides conflicts. Without one, local writes win.
          */
         public suspend fun open(
             path: String?,
             collections: List<SyncCollection<*>>,
             servers: List<SyncServer> = emptyList(),
+            migrations: List<String> = emptyList(),
             resolver: ConflictResolver? = null,
+        ): SyncClient = open(path, migrations, null, collections, servers, resolver)
+
+        /**
+         * Open a client that keeps its data in your app's own database. It does not sync until
+         * [start].
+         *
+         * @param database Your database. Its tables have to be there already.
+         * @param collections The client's collections, each with its `table`.
+         * @param servers Where to sync. A collection that none of them syncs stays on the device.
+         * @param resolver Decides conflicts. Without one, local writes win.
+         */
+        public suspend fun open(
+            database: DatabaseAdapter,
+            collections: List<SyncCollection<*>>,
+            servers: List<SyncServer> = emptyList(),
+            resolver: ConflictResolver? = null,
+        ): SyncClient = open(null, emptyList(), database, collections, servers, resolver)
+
+        private suspend fun open(
+            path: String?,
+            migrations: List<String>,
+            database: DatabaseAdapter?,
+            collections: List<SyncCollection<*>>,
+            servers: List<SyncServer>,
+            resolver: ConflictResolver?,
         ): SyncClient {
             val state = State(collections.map { it.name })
-            val config = EngineConfig(path, collections.map { CollectionConfig(it.name, it.key) })
+            val config = EngineConfig(
+                path,
+                collections.map { CollectionConfig(it.name, it.key, it.table?.let(it.serializer.descriptor::table)) },
+                migrations,
+            )
             val engine = fromEngine {
-                openEngine(config, state, resolver?.let(::EngineResolver), servers.map(SyncServer::toEngine))
+                openEngine(
+                    config,
+                    state,
+                    resolver?.let(::EngineResolver),
+                    servers.map(SyncServer::toEngine),
+                    database?.let(::EngineDatabase),
+                )
             }
             // Later states arrive as events, none before `start`.
             for ((name, collection) in state.collections) {

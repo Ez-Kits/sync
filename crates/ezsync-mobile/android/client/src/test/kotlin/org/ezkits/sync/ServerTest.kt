@@ -30,7 +30,7 @@ class ServerTest {
             if (calls++ == 0) error("signed out")
             "$user:${System.currentTimeMillis() + 600_000}"
         }
-        return SyncClient.open(null, listOf(todos), listOf(server), resolver)
+        return SyncClient.open(null, listOf(todos), listOf(server), resolver = resolver)
     }
 
     @Test

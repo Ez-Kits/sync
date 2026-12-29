@@ -16,8 +16,9 @@ use serde::de::DeserializeOwned;
 use serde::Serialize;
 use tokio::sync::broadcast;
 
-use crate::runtime::{now, random_id, TokioHost};
-use crate::sqlite::{Db, Sqlite, ROWS_SCHEMA};
+use crate::database::{Connection, DatabaseAdapter, Db, Table};
+use crate::runtime::{now, Ids, TokioHost};
+use crate::sqlite::{QueryRows, Sqlite};
 use crate::value::{from_core, to_core};
 
 /// A synced collection: a serde row type with a name and a primary key. Derive it with
@@ -190,7 +191,7 @@ type ResolverFn = dyn Fn(Conflict<'_>) -> Result<Resolution, Error>;
 
 struct AppResolver {
     resolve: Box<ResolverFn>,
-    db: Rc<Sqlite>,
+    db: Db,
 }
 
 impl Resolver for AppResolver {
@@ -218,7 +219,7 @@ impl Resolver for AppResolver {
 struct Reports {
     events: broadcast::Sender<SyncEvent>,
     pull: RefCell<PullStates>,
-    db: Rc<Sqlite>,
+    db: Db,
 }
 
 impl Reports {
@@ -290,7 +291,10 @@ struct Route {
 #[derive(Default)]
 pub struct ClientBuilder {
     path: Option<PathBuf>,
+    migrations: Vec<String>,
+    database: Option<Rc<dyn DatabaseAdapter>>,
     keys: Vec<KeyConfig>,
+    tables: Vec<(String, Table)>,
     transport: Option<Rc<dyn Transport>>,
     #[cfg(feature = "durable-object")]
     durable_object: Option<crate::DurableObject>,
@@ -303,6 +307,34 @@ impl ClientBuilder {
     /// Keep the database in this file (default: in memory).
     pub fn path(mut self, path: impl Into<PathBuf>) -> ClientBuilder {
         self.path = Some(path.into());
+        self
+    }
+
+    /// Create and change the app's tables: SQL that runs once per database, in this order, each
+    /// in a transaction. Later versions of the app add to the end.
+    pub fn migrations<S: Into<String>>(
+        mut self,
+        migrations: impl IntoIterator<Item = S>,
+    ) -> ClientBuilder {
+        self.migrations = migrations.into_iter().map(Into::into).collect();
+        self
+    }
+
+    /// Keep everything in the app's own database instead of a file of the client's. The app
+    /// creates its tables, and reads them with its own database library.
+    pub fn database(mut self, adapter: impl DatabaseAdapter + 'static) -> ClientBuilder {
+        self.database = Some(Rc::new(adapter));
+        self
+    }
+
+    /// Keep a collection's rows in this table, for [`Client::query`]. Rows it had before are
+    /// moved there. Without a table, rows are kept as JSON documents.
+    pub fn table(
+        mut self,
+        collection: impl Into<String>,
+        table: impl Into<Table>,
+    ) -> ClientBuilder {
+        self.tables.push((collection.into(), table.into()));
         self
     }
 
@@ -457,24 +489,54 @@ impl ClientBuilder {
             .collect())
     }
 
-    /// Open the database, create the tables when missing, and return the client, not syncing
+    fn connect(&mut self) -> Result<Connection, Error> {
+        if let Some(adapter) = self.database.take() {
+            if self.path.is_some() || !self.migrations.is_empty() {
+                return Err(Error(
+                    "ez_sync: with the app's own database, the app opens it and creates its tables; leave out the path and the migrations".into(),
+                ));
+            }
+            return Ok(Connection::App(adapter));
+        }
+        let sqlite = Sqlite::new(match &self.path {
+            Some(path) => rusqlite::Connection::open(path)?,
+            None => rusqlite::Connection::open_in_memory()?,
+        });
+        sqlite.migrate(&self.migrations)?;
+        Ok(Connection::Own(Rc::new(sqlite)))
+    }
+
+    /// Each collection with its table, if it has one.
+    fn take_tables(&mut self) -> Result<Vec<(KeyConfig, Option<Table>)>, Error> {
+        let mut tables = std::mem::take(&mut self.tables);
+        let keys = self.keys.iter().map(|keys| {
+            let index = tables.iter().position(|(name, _)| *name == keys.collection);
+            (keys.clone(), index.map(|index| tables.remove(index).1))
+        });
+        let collections = keys.collect();
+        match tables.first() {
+            Some((name, _)) => Err(Error(format!(
+                "ez_sync: \"{name}\" has a table but is not a collection of this client, or has two"
+            ))),
+            None => Ok(collections),
+        }
+    }
+
+    /// Open the database, create the engine's tables when missing, and return the client, not syncing
     /// yet ([`Client::start`]).
     pub async fn build(mut self) -> Result<Client, Error> {
         let channels = self.take_channels()?;
         for keys in &self.keys {
             keys.fields()?;
         }
-        let conn = match &self.path {
-            Some(path) => rusqlite::Connection::open(path)?,
-            None => rusqlite::Connection::open_in_memory()?,
-        };
-        conn.execute_batch(ROWS_SCHEMA)?;
+        let connection = self.connect()?;
         let collections: Vec<String> = self
             .keys
             .iter()
             .map(|keys| keys.collection.clone())
             .collect();
-        let db = Rc::new(Sqlite::new(conn, self.keys.clone()));
+        let db = Db::open(connection, self.take_tables()?).await?;
+        let ids = Rc::new(Ids::new()?);
         let (events, _) = broadcast::channel(256);
         let reports = Rc::new(Reports {
             events: events.clone(),
@@ -487,8 +549,8 @@ impl ClientBuilder {
             .collect();
         let channel_count = channels.len();
         let engine = Engine::new(EngineConfig {
-            host: Rc::new(TokioHost(db.clone())),
-            db: Rc::new(Db(db.clone())),
+            host: Rc::new(TokioHost(ids.clone())),
+            db: Rc::new(db.clone()),
             dialect: Dialect::Sqlite,
             observer: reports.clone(),
             resolver: self.resolver.map(|resolve| {
@@ -504,8 +566,7 @@ impl ClientBuilder {
         // What an earlier run pulled can be shown before the first pull of this one.
         let mut pulled = Vec::new();
         for collection in &synced {
-            let (store, sql) = (engine.store(), Db(db.clone()));
-            if store.checkpoint(&sql, collection).await?.is_some() {
+            if engine.store().checkpoint(&db, collection).await?.is_some() {
                 pulled.push(collection.as_str());
             }
         }
@@ -513,6 +574,7 @@ impl ClientBuilder {
         Ok(Client {
             inner: Rc::new(Inner {
                 db,
+                ids,
                 engine,
                 events,
                 reports,
@@ -526,7 +588,8 @@ impl ClientBuilder {
 }
 
 struct Inner {
-    db: Rc<Sqlite>,
+    db: Db,
+    ids: Rc<Ids>,
     engine: Engine,
     events: broadcast::Sender<SyncEvent>,
     reports: Rc<Reports>,
@@ -642,32 +705,71 @@ impl Client {
 
     /// A row of a collection by key, untyped.
     pub fn row(&self, collection: &str, key: &Value) -> Result<Option<serde_json::Value>, Error> {
-        let record_id = self.inner.db.key_config(collection).record_id(Some(key))?;
         Ok(self
             .inner
             .db
-            .row(collection, &record_id)?
+            .row_now(collection, key)?
             .as_ref()
             .map(from_core))
     }
 
-    /// Every row of a collection, untyped, in record id order.
+    /// Every row of a collection, untyped, in record id order; in the order of the primary key
+    /// for one with a table.
     pub fn rows(&self, collection: &str) -> Result<Vec<serde_json::Value>, Error> {
-        Ok(self
-            .inner
-            .db
-            .rows(collection)?
-            .iter()
-            .map(from_core)
-            .collect())
+        let rows = self.inner.db.rows_now(collection)?;
+        Ok(rows.iter().map(from_core).collect())
+    }
+
+    /// [`Client::row`] that also works with the app's own database ([`ClientBuilder::database`]),
+    /// where reading has to wait.
+    pub async fn fetch_row(
+        &self,
+        collection: &str,
+        key: &Value,
+    ) -> Result<Option<serde_json::Value>, Error> {
+        let row = self.inner.db.row(collection, key).await?;
+        Ok(row.as_ref().map(from_core))
+    }
+
+    /// [`Client::rows`] that also works with the app's own database.
+    pub async fn fetch_rows(&self, collection: &str) -> Result<Vec<serde_json::Value>, Error> {
+        let rows = self.inner.db.rows(collection).await?;
+        Ok(rows.iter().map(from_core).collect())
+    }
+
+    /// Run a `SELECT` on the app's tables ([`ClientBuilder::table`]). `T` is read from the
+    /// columns by name. To keep a result up to date, run it again after a change to one of its
+    /// collections ([`Client::subscribe`]).
+    ///
+    /// Arguments are plain JSON values. Columns declared as `BOOLEAN` or `JSON` come back as
+    /// such; a `BLOB` is an error.
+    pub fn query<T: DeserializeOwned>(
+        &self,
+        sql: &str,
+        arguments: &[serde_json::Value],
+    ) -> Result<Vec<T>, Error> {
+        let QueryRows { columns, rows } = self.query_rows(sql, arguments)?;
+        rows.into_iter()
+            .map(|row| {
+                let row = columns.iter().cloned().zip(row).collect();
+                Ok(serde_json::from_value(serde_json::Value::Object(row))?)
+            })
+            .collect()
+    }
+
+    /// [`Client::query`] with the columns by position, for query builders.
+    pub fn query_rows(
+        &self,
+        sql: &str,
+        arguments: &[serde_json::Value],
+    ) -> Result<QueryRows, Error> {
+        Ok(self.inner.db.own()?.read(sql, arguments)?)
     }
 
     /// Commit a local write, untyped: the row change and its outbox event in one transaction,
     /// then push it.
     pub async fn write(&self, collection: &str, op: Op) -> Result<Change, Error> {
-        let change = self
-            .write_as(random_id(&self.inner.db), collection, op)
-            .await?;
+        let change = self.write_as(self.inner.ids.next(), collection, op).await?;
         self.inner.engine.notify_outbox_changed(&[collection]);
         Ok(change)
     }
@@ -677,7 +779,7 @@ impl Client {
     pub async fn write_all(&self, writes: Vec<(String, Op)>) -> Result<Vec<Change>, Error> {
         let writes = writes
             .into_iter()
-            .map(|(collection, op)| (random_id(&self.inner.db), collection, op))
+            .map(|(collection, op)| (self.inner.ids.next(), collection, op))
             .collect();
         let changes = self.commit(writes).await?;
         let mut collections: Vec<&str> = changes
@@ -750,8 +852,7 @@ impl Client {
                 store.append_events(tx.sql(), &stored).await
             })
         });
-        let db = Db(self.inner.db.clone());
-        db.transaction(body).await?;
+        self.inner.db.transaction(body).await?;
         self.inner
             .reports
             .send(SyncEvent::LocalChanges(changes.clone()));
@@ -761,7 +862,7 @@ impl Client {
     /// Outbox events not yet acknowledged by the server, parked ones included.
     pub async fn pending_count(&self) -> Result<usize, Error> {
         let store = self.inner.engine.store();
-        Ok(store.pending_keys(&Db(self.inner.db.clone())).await?.len())
+        Ok(store.pending_keys(&self.inner.db).await?.len())
     }
 
     /// The ids of writes parked after the server refused them.
@@ -789,7 +890,7 @@ impl Client {
     pub async fn pending_ids(&self) -> Result<Vec<String>, Error> {
         let store = self.inner.engine.store();
         Ok(store
-            .pending_events(&Db(self.inner.db.clone()), Scope::All)
+            .pending_events(&self.inner.db, Scope::All)
             .await?
             .into_iter()
             .map(|event| event.id)

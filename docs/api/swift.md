@@ -18,8 +18,11 @@ A protocol for the type of a collection's rows. It adds to `Codable` and `Sendab
 | ---------------- | ---------- | ------------------------------------------------------------------ |
 | `collectionName` | `String`   | The collection's name on the server. Required.                     |
 | `primaryKey`     | `[String]` | The key's fields, several for a composite key. Default: `["id"]`   |
+| `table`          | `SyncTable?` | The table that holds the rows. Default: `nil`, rows are kept as JSON |
 
 A property that is `nil` is saved as `null`.
+
+A `SyncTable` is a table's name, such as `"todos"`. `SyncTable("todos", booleans: ["done"], json: ["tags"])` also names the columns that hold a `Bool` as `0` or `1`, and arrays or nested values as JSON. Columns declared as `BOOLEAN` or `JSON` need no mention.
 
 ## `SyncClient.open`
 
@@ -27,8 +30,11 @@ A property that is `nil` is saved as `null`.
 | ------------- | ------------------------------------------- | -------------------------------------------------------------------------- |
 | first         | `Storage`                                   | `.file(name)` in Application Support, `.url(fileURL)` or `.memory`. Required. |
 | `collections` | `[any SyncRecord.Type]`                     | The types of the client's collections. Required.                           |
+| `migrations`  | `[String]`                                  | SQL that creates and changes your tables. Each runs once per database. Default: none |
 | `servers`     | `[any SyncServer]`                          | Where to sync. Default: none, only on the device                           |
 | `resolver`    | `(Conflict) throws -> Resolution`           | Decides conflicts. Default: local writes win                               |
+
+The first argument can also be a [`DatabaseAdapter`](#databaseadapter), to keep the data in your own database. There are no `migrations` then.
 
 A `SyncServer` is a `DurableObject` or a [`SyncAdapter`](#syncadapter). One server at most can go without `collections`: it syncs those that no other server lists.
 
@@ -60,6 +66,19 @@ Make changes with `RemoteChange.save(row, rev:)`, `RemoteChange.save(in:json:rev
 
 A `PushBatch` has the `writes`, the `clientID` of this device's database, and `accept(_:)` for a batch that you send in parts. A `PendingWrite` has an `id`, `collection`, `kind`, `recordID`, `keyJSON`, `json` and `rev`.
 
+## `DatabaseAdapter`
+
+A protocol for your own SQLite database, version 3.24 or newer. See [Keep the data in your own database](../guides/ios.md#keep-the-data-in-your-own-database).
+
+`transaction(_ work:)` runs `work` in one transaction that can write, commits when it returns, and rolls back when it throws. `work` blocks its thread, so run it on your library's queue. It takes a `DatabaseTransaction` of yours:
+
+| Member                | Meaning                                                                    |
+| --------------------- | -------------------------------------------------------------------------- |
+| `execute(_:_:)`       | Runs a statement that returns no rows.                                     |
+| `query(_:_:)`         | Runs a query, and returns rows of values in the order of its columns.      |
+
+A value is a `SQLValue`: `.null`, `.integer`, `.real` or `.text`. Placeholders are `?1`, `?2` and so on.
+
 ## Sync
 
 | Member                | What it does                                                                               |
@@ -77,6 +96,8 @@ A `PushBatch` has the `writes`, the `clientID` of this device's database, and `a
 | -------------------------------------------- | ------------------------------------------------------------------------ |
 | `all(_:)`, `get(_:key:)`                     | Read every row, or one.                                                  |
 | `observe(_:)`, `observe(_:key:)`             | The same, again after each change, as an `AsyncThrowingStream`.          |
+| `query(_:_:_:)`                              | Runs a `SELECT` on your tables: a row type, the SQL and its arguments.   |
+| `liveQuery(_:query:)`                        | The result of a closure, again after each change to the listed collections. None means all. |
 | `insert(_:)`, `update(_:)`, `delete(_:)`     | Write one row.                                                           |
 | `update(_:fields:)`                          | Writes some fields. They must include the key.                           |
 | `delete(_:key:)`                             | Deletes by key.                                                          |

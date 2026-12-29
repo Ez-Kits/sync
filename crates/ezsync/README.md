@@ -47,4 +47,21 @@ Enable the `tls` feature for `wss://` URLs. If your auth SDK gets tokens over th
 
 The client is single-threaded: create and use it inside a `tokio::task::LocalSet`.
 
-Rows are stored as JSON documents in `ez_sync_rows`, next to the engine's `ez_sync_*` tables.
+## Tables and queries
+
+Rows are stored as JSON documents in `ez_sync_rows`, next to the engine's `ez_sync_*` tables. To query them, give a collection a table of yours:
+
+```rust
+let client = Client::builder()
+    .path("app.db")
+    .migrations(["CREATE TABLE todos (id TEXT PRIMARY KEY, title TEXT NOT NULL)"])
+    .collection::<Todo>()
+    .table("todos", "todos")
+    .build()
+    .await?;
+let found: Vec<Todo> = client.query("SELECT * FROM todos WHERE title LIKE ?", &[json!("%docs%")])?;
+```
+
+Each migration runs once per database. Fields without a column are left out, and columns declared as `BOOLEAN` or `JSON` hold booleans, lists and objects. Rows a collection had before are moved to its table.
+
+To keep everything in a database that another library opened, implement `DatabaseAdapter` and pass it to `ClientBuilder::database`. Read it with that library, or with `Client::fetch_row` and `Client::fetch_rows`.

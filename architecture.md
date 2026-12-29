@@ -440,8 +440,32 @@ A transaction-based push and a stored copy of the server's row were rejected. Th
 
 **Consequences.**
 
-- Reading a large collection copies all of it for each change. There are no queries on the device yet.
+- Reading a large collection copies all of it for each change. ADR-25 adds queries on the device.
 - Numbers are JavaScript numbers, exact up to 2⁵³.
 - Only the Durable Object transport is built in. Firestore and the Realtime Database need an adapter of the app.
 - The Swift package builds for Apple devices on macOS only. Its tests also run on Linux.
 - An app extension is another process and cannot share the app's file.
+
+## ADR-25: Native rows live in the app's tables, and the app's database can hold them
+
+- **Status:** Accepted
+- **Date:** 2026-12-29 (branch `feature/native-database-adapters`)
+
+**Context.** The native client kept rows as JSON documents, so an app could not filter, sort or join on the device. The web client has `liveQuery`, and a `dbAdapter` that runs on the app's own tables. Nothing for phones was published yet, but the `ezsync` crate was.
+
+**Decision.**
+
+- **A table is optional.** A collection with a table has its rows in columns, written in the same transaction as the outbox. Without one it keeps its documents, which need no schema. When it gets a table, its rows move there on open.
+- **The engine writes the SQL for rows.** It reads the table's columns, leaves out fields without one, and updates only the fields it was given. SQLite has no booleans or lists, so those come from the declared type (`BOOLEAN`, `JSON`), from the collection, or in Kotlin from the row's class.
+- **An adapter only runs SQL in a transaction.** On the web an adapter also implements every row operation. Here the engine does that, so an adapter for a library is about 40 lines.
+- **The adapter asks the engine for statements.** In most libraries a transaction is a closure that runs from start to end on a thread of theirs. So the closure takes one statement after the other until the engine commits, and the engine never calls into the library. This fits closures that block (GRDB, SQLDelight) and those that suspend (Room).
+- **A live query is any code.** It runs again after a commit to one of its collections. In the client's own database that code is `query` with SQL. In the app's database it is the app's library.
+- **The engine hides its SQLite.** In an iPhone app everything is linked together, so the engine's own SQLite would replace the system's for other libraries, in part. The build leaves only the functions that Swift calls visible.
+- **`query` only reads.** A write would not sync, so SQLite's own check refuses it.
+
+**Consequences.**
+
+- An app's database costs a round trip for each statement: about six times the time of the client's own for 10,000 rows in a debug build.
+- Tables have no foreign keys between synced collections, because rows arrive in any order.
+- A field that got its column later is empty until the server sends the row again, as on the web.
+- `Client::row`, `rows` and `query` of the crate answer at once, and so only work with its own database. `fetch_row` and `fetch_rows` work with both.

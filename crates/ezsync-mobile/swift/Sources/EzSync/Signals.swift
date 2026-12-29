@@ -10,15 +10,21 @@ final class Signals<Value: Sendable>: @unchecked Sendable {
     /// `limit`.
     func listen(first: Value? = nil, limit: Int) -> AsyncStream<Value> {
         AsyncStream(bufferingPolicy: .bufferingNewest(limit)) { continuation in
-            let id = UUID()
             if let first { continuation.yield(first) }
-            continuation.onTermination = { [weak self] _ in self?.remove(id) }
-            lock.lock()
-            let finished = isFinished
-            if !finished { listeners[id] = continuation }
-            lock.unlock()
-            if finished { continuation.finish() }
+            let stop = add(continuation)
+            continuation.onTermination = { _ in stop() }
         }
+    }
+
+    /// Give a stream the values from now on, until the returned function is called.
+    func add(_ continuation: AsyncStream<Value>.Continuation) -> @Sendable () -> Void {
+        let id = UUID()
+        lock.lock()
+        let finished = isFinished
+        if !finished { listeners[id] = continuation }
+        lock.unlock()
+        if finished { continuation.finish() }
+        return { [weak self] in self?.remove(id) }
     }
 
     func send(_ value: Value) {

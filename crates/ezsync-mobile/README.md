@@ -16,6 +16,8 @@ Apps use the Swift and Kotlin libraries, never the generated bindings (`EzSyncFF
 cargo test -p ezsync-mobile                                        # the bridge
 (cd android && ./gradlew :client:test)                              # the Kotlin library, needs a JDK
 (cd swift && ./build.sh && swift test)                              # the Swift package, on a Mac
+(cd swift/GRDBTests && swift test)                                  # the same inside a GRDB database
+(cd android && ./gradlew :library:connectedDebugAndroidTest)        # on a device, also inside a Room database
 ```
 
 On Linux, tell Swift where the engine is: `LD_LIBRARY_PATH=../../../target/debug swift test -Xlinker -L../../../target/debug`.

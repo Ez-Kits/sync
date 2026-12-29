@@ -211,7 +211,7 @@ private class EngineAdapter(private val adapter: SyncAdapter) : FfiAdapter {
 }
 
 /** Runs the app's code for the engine, with errors of the engine's type. */
-private suspend fun <T> toEngine(call: suspend () -> T): T = try {
+internal suspend fun <T> toEngine(call: suspend () -> T): T = try {
     call()
 } catch (error: CancellationException) {
     throw error
