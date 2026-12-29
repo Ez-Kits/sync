@@ -161,7 +161,7 @@ public struct PullStream: Sendable {
     }
 
     /// End the pull, to be started again later. For a listener's callback, which cannot throw.
-    public func fail(_ error: any Error) { stream.fail(reason: describe(error)) }
+    public func fail(_ error: any Error) { stream.fail(reason: toEngineReason(error)) }
 }
 
 /// Writes for your server, in the order they were made.
@@ -257,7 +257,7 @@ private final class EngineAdapter: EzSyncFFI.SyncAdapter {
         } catch PushError.conflict(let records) {
             throw EzSyncFFI.PushFailure.Conflict(records: records.map(\.change))
         } catch {
-            throw EzSyncFFI.PushFailure.Failed(reason: describe(error))
+            throw EzSyncFFI.PushFailure.Failed(reason: toEngineReason(error))
         }
     }
 }
@@ -272,8 +272,8 @@ func fromEngine<Result>(_ call: () async throws -> Result) async throws -> Resul
 }
 
 /// An error of the app's code, as the engine knows it.
-func toEngineError(_ error: any Error) -> EzSyncFFI.SyncError { .Failed(reason: describe(error)) }
+func toEngineError(_ error: any Error) -> EzSyncFFI.SyncError { .Failed(reason: toEngineReason(error)) }
 
-private func describe(_ error: any Error) -> String {
+func toEngineReason(_ error: any Error) -> String {
     (error as? LocalizedError)?.errorDescription ?? String(describing: error)
 }

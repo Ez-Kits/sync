@@ -4,12 +4,14 @@ use std::rc::Rc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ezsync_core::engine::{Host, LocalFuture};
+use ezsync_core::host::HostError;
 
+use crate::database::host_error;
 use crate::sqlite::Sqlite;
 
 /// Runs the engine's tasks with `tokio::task::spawn_local`, so a client lives inside a
 /// `tokio::task::LocalSet` (or a local runtime).
-pub(crate) struct TokioHost(pub(crate) Rc<Sqlite>);
+pub(crate) struct TokioHost(pub(crate) Rc<Ids>);
 
 impl Host for TokioHost {
     fn spawn(&self, task: LocalFuture<'static, ()>) {
@@ -25,7 +27,7 @@ impl Host for TokioHost {
     }
 
     fn random_id(&self) -> String {
-        random_id(&self.0)
+        self.0.next()
     }
 }
 
@@ -37,21 +39,30 @@ pub(crate) fn now() -> f64 {
         .floor()
 }
 
-/// A version 4 UUID from SQLite's random source.
-pub(crate) fn random_id(db: &Sqlite) -> String {
-    let hex = db
-        .run("SELECT lower(hex(randomblob(16)))", &[])
-        .ok()
-        .and_then(|rows| rows.first()?.first()?.as_str().map(String::from))
-        .unwrap_or_else(|| format!("{:032x}", now() as u128));
-    let variant = ["8", "9", "a", "b"][usize::from_str_radix(&hex[16..17], 16).unwrap_or(0) % 4];
-    format!(
-        "{}-{}-4{}-{}{}-{}",
-        &hex[0..8],
-        &hex[8..12],
-        &hex[13..16],
-        variant,
-        &hex[17..20],
-        &hex[20..32]
-    )
+/// Makes ids from SQLite's random source, in an empty database of its own: the app's may only
+/// be reachable by waiting.
+pub(crate) struct Ids(Sqlite);
+
+impl Ids {
+    pub(crate) fn new() -> Result<Ids, HostError> {
+        let connection = rusqlite::Connection::open_in_memory().map_err(host_error)?;
+        Ok(Ids(Sqlite::new(connection)))
+    }
+
+    /// A version 4 UUID.
+    pub(crate) fn next(&self) -> String {
+        let hex = self.0.random_hex();
+        let hex = hex.unwrap_or_else(|_| format!("{:032x}", now() as u128));
+        let variant =
+            ["8", "9", "a", "b"][usize::from_str_radix(&hex[16..17], 16).unwrap_or(0) % 4];
+        format!(
+            "{}-{}-4{}-{}{}-{}",
+            &hex[0..8],
+            &hex[8..12],
+            &hex[13..16],
+            variant,
+            &hex[17..20],
+            &hex[20..32]
+        )
+    }
 }

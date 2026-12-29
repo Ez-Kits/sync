@@ -47,6 +47,7 @@ dependencies {
     compileOnly("net.java.dev.jna:jna:5.19.1")
     testImplementation("net.java.dev.jna:jna:5.19.1")
     testImplementation(kotlin("test"))
+    testImplementation("app.cash.sqldelight:sqlite-driver:2.4.1")
 }
 
 tasks.test {

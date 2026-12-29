@@ -57,7 +57,7 @@ public class CollectionClient<T : Any> internal constructor(
     private suspend fun get(key: JsonElement): T? =
         fromEngine { engine.get(collection.name, key.toString()) }?.let { collection.decode(parseRow(it)) }
 
-    /** Every row, in the order of their keys as text. */
+    /** Every row, in the order of their keys. */
     public suspend fun all(): List<T> =
         rowJson.decodeFromString(ListSerializer(collection.serializer), fromEngine { engine.all(collection.name) })
 

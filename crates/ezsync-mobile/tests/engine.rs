@@ -48,6 +48,7 @@ fn config(path: Option<&str>) -> EngineConfig {
     let collection = |name: &str, key: &[&str]| CollectionConfig {
         name: name.into(),
         key: key.iter().map(ToString::to_string).collect(),
+        table: None,
     };
     EngineConfig {
         path: path.map(Into::into),
@@ -55,12 +56,13 @@ fn config(path: Option<&str>) -> EngineConfig {
             collection("todos", &["id"]),
             collection("items", &["list", "position"]),
         ],
+        migrations: vec![],
     }
 }
 
 async fn local(path: Option<&str>) -> Result<(Arc<Engine>, Arc<Events>), SyncError> {
     let events = Arc::new(Events::default());
-    let engine = open_engine(config(path), events.clone(), None, vec![]).await?;
+    let engine = open_engine(config(path), events.clone(), None, vec![], None).await?;
     Ok((engine, events))
 }
 
@@ -301,6 +303,7 @@ async fn syncs_with_the_apps_callbacks() {
         events.clone(),
         Some(Arc::new(Merge)),
         vec![durable_object(&url)],
+        None,
     )
     .await
     .unwrap();
@@ -331,7 +334,7 @@ async fn syncs_with_the_apps_callbacks() {
     engine.shutdown().await;
 
     // Opened again, before it syncs: what was pulled can be shown, an empty collection not yet.
-    let engine = open_engine(config(path), events, None, vec![durable_object(&url)])
+    let engine = open_engine(config(path), events, None, vec![durable_object(&url)], None)
         .await
         .unwrap();
     let state = engine.pull_state("todos".into()).await.unwrap().unwrap();
@@ -482,7 +485,7 @@ async fn syncs_through_adapters_of_the_app() {
         custom(own.clone(), Some(&["todos"])),
         custom(Arc::new(Once), None),
     ];
-    let engine = open_engine(config(None), events.clone(), None, servers)
+    let engine = open_engine(config(None), events.clone(), None, servers, None)
         .await
         .unwrap();
     engine.start();
@@ -564,7 +567,15 @@ async fn syncs_through_adapters_of_the_app() {
 
 #[tokio::test]
 async fn each_collection_has_one_server() {
-    let open = |servers| open_engine(config(None), Arc::new(Events::default()), None, servers);
+    let open = |servers| {
+        open_engine(
+            config(None),
+            Arc::new(Events::default()),
+            None,
+            servers,
+            None,
+        )
+    };
     let own = || custom(Arc::new(Once), None);
     let error = open(vec![own(), own()]).await.unwrap_err();
     assert!(error.to_string().contains("only one server"), "{error}");

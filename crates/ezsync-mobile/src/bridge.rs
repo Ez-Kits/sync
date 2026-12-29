@@ -872,8 +872,13 @@ impl Host {
             EngineConfig {
                 path: path.map(|path| path.to_string_lossy().into_owned()),
                 collections: collections
-                    .map(|Collection { name, key }| CollectionConfig { name, key })
+                    .map(|Collection { name, key }| CollectionConfig {
+                        name,
+                        key,
+                        table: None,
+                    })
                     .collect(),
+                migrations: vec![],
             },
             app(0),
             config.resolves.then(|| app(0) as Arc<dyn ConflictResolver>),
@@ -894,6 +899,7 @@ impl Host {
                     },
                 })
                 .collect(),
+            None,
         )
         .await?;
         let mut states = BTreeMap::new();

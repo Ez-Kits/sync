@@ -45,20 +45,59 @@ public final class SyncClient: Sendable {
     ///     writes. Without one, local writes win. It runs while the database is locked: return
     ///     quickly, and do not use the client in it. If it throws, the server's changes are tried
     ///     again later.
+    ///   - migrations: SQL that creates and changes your tables. Each runs once per database, in
+    ///     this order. Add new ones at the end, and never change one that users already ran.
     public static func open(
         _ storage: Storage,
+        collections: [any SyncRecord.Type],
+        migrations: [String] = [],
+        servers: [any SyncServer] = [],
+        resolver: (@Sendable (Conflict) throws -> Resolution)? = nil
+    ) async throws -> SyncClient {
+        try await open(
+            path: try storage.path(), migrations: migrations, database: nil, collections: collections,
+            servers: servers, resolver: resolver)
+    }
+
+    /// Open a client that keeps its data in your app's own database. It does not sync until
+    /// ``start()``.
+    ///
+    /// - Parameters:
+    ///   - database: Your database. Its tables have to be there already.
+    ///   - collections: The types of the client's collections, each with its ``SyncRecord/table``.
+    ///   - servers: Where to sync. A collection that none of them syncs stays on the device.
+    ///   - resolver: Decides conflicts, as in the other `open`.
+    public static func open(
+        _ database: any DatabaseAdapter,
         collections: [any SyncRecord.Type],
         servers: [any SyncServer] = [],
         resolver: (@Sendable (Conflict) throws -> Resolution)? = nil
     ) async throws -> SyncClient {
+        try await open(
+            path: nil, migrations: [], database: database, collections: collections, servers: servers,
+            resolver: resolver)
+    }
+
+    private static func open(
+        path: String?,
+        migrations: [String],
+        database: (any DatabaseAdapter)?,
+        collections: [any SyncRecord.Type],
+        servers: [any SyncServer],
+        resolver: (@Sendable (Conflict) throws -> Resolution)?
+    ) async throws -> SyncClient {
         let state = State(collections: collections.map { $0.collectionName })
         let config = EzSyncFFI.EngineConfig(
-            path: try storage.path(),
-            collections: collections.map { .init(name: $0.collectionName, key: $0.primaryKey) })
+            path: path,
+            collections: collections.map {
+                .init(name: $0.collectionName, key: $0.primaryKey, table: $0.table?.config)
+            },
+            migrations: migrations)
         let engineServers = try servers.map { try $0.toEngine() }
         let engine = try await fromEngine {
             try await openEngine(
-                config: config, listener: state, resolver: resolver.map(Resolver.init), servers: engineServers)
+                config: config, listener: state, resolver: resolver.map(Resolver.init), servers: engineServers,
+                database: database.map(EngineDatabase.init))
         }
         // Later states arrive as events, none before `start()`.
         for name in Set(collections.map({ $0.collectionName })) {
@@ -161,7 +200,7 @@ public final class SyncClient: Sendable {
         try await json(type, key: try RowCoder.encode(key)).map { try RowCoder.decode(type, from: $0) }
     }
 
-    /// Every row of a collection, in the order of their keys as text.
+    /// Every row of a collection, in the order of their keys.
     public func all<Record: SyncRecord>(_ type: Record.Type) async throws -> [Record] {
         try RowCoder.decode([Record].self, from: try await json(type))
     }
@@ -182,6 +221,44 @@ public final class SyncClient: Sendable {
             let json = try await json(type, key: try RowCoder.encode(key))
             // Told apart from nothing read yet: the first `nil` is news too.
             return (json ?? "", { try json.map { try RowCoder.decode(type, from: $0) } })
+        }
+    }
+
+    /// Run a `SELECT` on the tables of the client's database, and read each row as a `Row` by the
+    /// names of its columns. Arguments are strings, numbers, booleans, dates or `nil`.
+    ///
+    /// ```swift
+    /// let open = try await client.query(Todo.self, "SELECT * FROM todos WHERE done = ? ORDER BY title", [false])
+    /// ```
+    ///
+    /// With a ``DatabaseAdapter``, read your database with its own library instead.
+    public func query<Row: Decodable>(
+        _ type: Row.Type, _ sql: String, _ arguments: [(any Encodable)?] = []
+    ) async throws -> [Row] {
+        let values = try arguments.map { value in try value.map { try RowCoder.encode($0) } ?? "null" }
+        let list = "[\(values.joined(separator: ","))]"
+        let json = try await fromEngine { try await engine.query(sql: sql, arguments: list) }
+        return try RowCoder.decode([Row].self, from: json)
+    }
+
+    /// The result of `query` now, and again after each change to one of the collections, from this
+    /// app or from the server. List every collection that the query reads; none means all of them. A
+    /// result equal to the one before is left out, if it is `Equatable`.
+    ///
+    /// ```swift
+    /// client.liveQuery([Todo.self]) { client in
+    ///     try await client.query(Todo.self, "SELECT * FROM todos WHERE done = ?", [false])
+    /// }
+    /// ```
+    ///
+    /// It ends with an error if `query` throws.
+    public func liveQuery<Output: Sendable>(
+        _ collections: [any SyncRecord.Type] = [],
+        query: @escaping @Sendable (SyncClient) async throws -> Output
+    ) -> AsyncThrowingStream<Output, Error> {
+        state.changes(ofAny: collections.map { $0.collectionName }).read { [self] in
+            let output = try await query(self)
+            return (Compared(output), { output })
         }
     }
 
@@ -215,6 +292,19 @@ public final class SyncClient: Sendable {
     /// Drop a refused write, so that it is not sent again. The local row keeps its value.
     public func discard(_ writeID: String) async throws {
         try await fromEngine { try await engine.discard(writeId: writeID) }
+    }
+}
+
+/// Compares results that may be `Equatable`; others are never equal.
+private struct Compared<Value: Sendable>: Equatable, Sendable {
+    let value: Value
+
+    init(_ value: Value) { self.value = value }
+
+    static func == (left: Self, right: Self) -> Bool {
+        func isEqual<Known: Equatable>(_ known: Known) -> Bool { known == right.value as? Known }
+        guard let known = left.value as? any Equatable else { return false }
+        return isEqual(known)
     }
 }
 
@@ -254,6 +344,16 @@ private final class State: EzSyncFFI.EventListener, @unchecked Sendable {
 
     func changes(of collection: String) -> AsyncStream<Void> {
         (rows[collection] ?? Signals()).listen(first: (), limit: 1)
+    }
+
+    /// A signal now, and after each change to one of these collections; to any without a name.
+    func changes(ofAny names: [String]) -> AsyncStream<Void> {
+        let signals = names.isEmpty ? Array(rows.values) : Set(names).compactMap { rows[$0] }
+        return AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
+            continuation.yield(())
+            let stops = signals.map { $0.add(continuation) }
+            continuation.onTermination = { _ in stops.forEach { $0() } }
+        }
     }
 
     func pullStates(of collection: String) -> AsyncStream<PullState> {

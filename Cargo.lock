@@ -353,6 +353,7 @@ dependencies = [
  "async-trait",
  "ezsync",
  "futures-util",
+ "rusqlite",
  "serde",
  "serde_json",
  "thiserror",

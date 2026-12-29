@@ -7,6 +7,7 @@
 
 mod adapter;
 mod bridge;
+mod database;
 mod engine;
 mod types;
 
@@ -14,10 +15,12 @@ pub use adapter::{
     Checkpoint, PendingWrite, PullStream, PushBatch, PushFailure, ServerChange, SyncAdapter,
 };
 pub use bridge::{Bridge, BridgeListener};
+pub use database::{DatabaseAdapter, DatabaseSteps, SqlStep, SqlValue};
 pub use engine::{open_engine, Engine};
 pub use types::{
     Change, ChangeKind, CollectionConfig, Conflict, ConflictResolver, EngineConfig, EngineEvent,
-    EventListener, PullState, Resolution, Server, SyncError, TokenProvider, Write,
+    EventListener, PullState, QueryRows, Resolution, Server, SyncError, TableConfig, TokenProvider,
+    Write,
 };
 
 uniffi::setup_scaffolding!("ezsync_mobile");

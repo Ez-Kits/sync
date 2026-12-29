@@ -12,6 +12,8 @@ buildscript {
         }
         dependencies {
             classpath("com.android.library:com.android.library.gradle.plugin:9.5.3")
+            // For Room, in the tests on a device.
+            classpath("com.google.devtools.ksp:symbol-processing-gradle-plugin:2.3.16")
         }
     }
 }

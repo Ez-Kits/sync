@@ -113,6 +113,9 @@ jobs:
         working-directory: crates/ezsync-mobile/swift
       - run: swift test
         working-directory: crates/ezsync-mobile/swift
+      - name: Test inside a GRDB database
+        run: swift test
+        working-directory: crates/ezsync-mobile/swift/GRDBTests
       - name: Test in the iPhone simulator
         working-directory: crates/ezsync-mobile/swift
         run: |

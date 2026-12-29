@@ -23,7 +23,7 @@ targets: [
 
 ## Describe your collections
 
-A collection is a `Codable` struct with the collection's name on the server. You do not create tables on the device.
+A collection is a `Codable` struct with the collection's name on the server. Without tables of your own, rows are kept as JSON. To query them with SQL, [put them in tables](#query-your-rows-with-sql).
 
 ```swift file=Todo.swift
 import EzSync
@@ -119,12 +119,70 @@ struct TodoList: View {
 }
 ```
 
-Rows come in the order of their keys, so sort and filter them in Swift. To read once, use `all` or `get`:
+Rows come in the order of their keys. Sort and filter them in Swift, or [with SQL](#query-your-rows-with-sql). To read once, use `all` or `get`:
 
 ```swift
 let todos = try await client.all(Todo.self)
 let todo = try await client.get(Todo.self, key: "todo-1")
 ```
+
+## Query your rows with SQL
+
+Sorting and filtering in Swift reads every row each time. For more than a few thousand rows, or to join collections, give the collection a table. Name it in `table`, with a column for each property:
+
+```swift file=Todo.swift {6}
+import EzSync
+import Foundation
+
+struct Todo: SyncRecord, Identifiable, Equatable {
+    static let collectionName = "todos"
+    static let table: SyncTable? = "todos"
+
+    var id = UUID().uuidString
+    var title: String
+    var done = false
+    var tags: [String] = []
+}
+```
+
+Create the table with a migration when you open the client:
+
+```swift {4-13}
+let client = try await SyncClient.open(
+    .file("app.db"),
+    collections: [Todo.self],
+    migrations: [
+        """
+        CREATE TABLE todos (
+            id TEXT PRIMARY KEY,
+            title TEXT NOT NULL,
+            done BOOLEAN NOT NULL,
+            tags JSON NOT NULL
+        )
+        """
+    ],
+    servers: [server]
+)
+```
+
+SQLite has no type for `Bool` or arrays. Declare those columns as `BOOLEAN` and `JSON`, so that they come back right.
+
+`query` runs a `SELECT`. `liveQuery` runs it again after each change to the collections you list, from this device or another one:
+
+```swift
+let open = try await client.query(Todo.self, "SELECT * FROM todos WHERE done = ?", [false])
+
+let live = client.liveQuery([Todo.self]) { client in
+    try await client.query(Todo.self, "SELECT * FROM todos WHERE NOT done ORDER BY title")
+}
+for try await todos in live { self.todos = todos }
+```
+
+List every collection that the query reads. If the result is `Equatable`, you only get it when it changed. A row can be any `Decodable` type with properties named like the columns, such as a struct for a count or a join.
+
+Each migration runs once per database, in order. To change a table later, add one at the end, such as `"ALTER TABLE todos ADD COLUMN note TEXT"`. Never edit or remove one that users already ran. A collection that had no table before moves its rows there by itself.
+
+Do not use foreign keys between synced tables. Their rows can arrive in any order.
 
 ## Save changes
 
@@ -282,6 +340,88 @@ A few rules keep the data right:
 - **Refuse only for good.** `PushError.rejected` sets a write aside. Any other error sends it again later, which is right for a lost connection or an expired token.
 - **Turn on `keepsRevisions`** if your server counts the writes of each record. Every write then has a `rev`, and `PushError.conflict` reports that another device was first.
 
+## Keep the data in your own database
+
+If your app already uses [GRDB](https://github.com/groue/GRDB.swift) or another SQLite library, the client can keep everything in that database. Sync writes then go through your library, so its queries and observations see them.
+
+A `DatabaseAdapter` runs the client's SQL in a transaction of your library. This one is for GRDB 7:
+
+```swift file=GRDBAdapter.swift
+import EzSync
+import GRDB
+
+struct GRDBAdapter: DatabaseAdapter {
+    let database: any DatabaseWriter
+
+    func transaction(_ work: @escaping @Sendable (any DatabaseTransaction) throws -> Void) async throws {
+        try await database.write { try work(GRDBTransaction(database: $0)) }
+    }
+}
+
+struct GRDBTransaction: DatabaseTransaction {
+    let database: Database
+
+    func execute(_ sql: String, _ arguments: [SQLValue]) throws {
+        try database.execute(sql: sql, arguments: StatementArguments(arguments.map(\.grdb)))
+    }
+
+    func query(_ sql: String, _ arguments: [SQLValue]) throws -> [[SQLValue]] {
+        try Row.fetchAll(database, sql: sql, arguments: StatementArguments(arguments.map(\.grdb)))
+            .map { row in row.databaseValues.map { SQLValue(grdb: $0) } }
+    }
+}
+
+extension SQLValue {
+    init(grdb value: DatabaseValue) {
+        switch value.storage {
+        case .int64(let number): self = .integer(number)
+        case .double(let number): self = .real(number)
+        case .string(let text): self = .text(text)
+        case .null, .blob: self = .null
+        }
+    }
+
+    var grdb: DatabaseValue {
+        switch self {
+        case .null: .null
+        case .integer(let number): number.databaseValue
+        case .real(let number): number.databaseValue
+        case .text(let text): text.databaseValue
+        }
+    }
+}
+```
+
+Pass it instead of a file. Every collection names its table, as above:
+
+```swift
+let database = try DatabasePool(path: path)
+try migrator.migrate(database)  // creates the todos table
+
+let client = try await SyncClient.open(
+    GRDBAdapter(database: database),
+    collections: [Todo.self],
+    servers: [server]
+)
+```
+
+Read with GRDB, such as with `ValueObservation`, or in a live query:
+
+```swift
+let live = client.liveQuery([Todo.self]) { _ in
+    try await database.read { db in try Todo.order(Column("title")).fetchAll(db) }
+}
+```
+
+`client.query` is only for the client's own database. A few rules keep the data right:
+
+- **Create the tables first**, with your library's migrations. The client only creates its own, whose names start with `ez_sync_`.
+- **Write synced tables through the client.** A change that you make with GRDB directly is saved, but never sent. Other tables are yours.
+- **Do not drop tables to migrate**, as `eraseDatabaseOnSchemaChange` does. The client would still count the lost rows as downloaded, and not ask for them again. Delete the whole file instead.
+- **Name the columns that hold arrays.** GRDB declares them as text, so write `SyncTable("todos", json: ["tags"])`.
+
+Each row costs a few calls between the engine and your library, so a large first download takes longer than in the client's own database.
+
 ## Use several servers
 
 A server can sync some of the collections. One without a list syncs all the others:
@@ -301,5 +441,6 @@ In your own adapter, add a `collections` property. A collection that no server s
 - **One client per file.** Opening a file twice throws an error. An app extension runs on its own, so do not open the same file from a widget.
 - **One file per user.** When another user signs in, `await client.close()`, and open a client with another file name.
 - **Large numbers.** Whole numbers are exact up to 2⁵³. Keep larger ones as text.
+- **No binary columns.** Rows sync as JSON, so a query that returns a `BLOB` fails.
 
 See the [example app](https://github.com/Ez-Kits/sync/tree/main/examples/ios) and the [API reference](../api/swift.md).

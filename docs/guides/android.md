@@ -26,7 +26,7 @@ The library needs Kotlin 2.2 or newer.
 
 ## Describe your collections
 
-A collection is a class with the collection's name on the server. You do not create tables on the device.
+A collection is a class with the collection's name on the server. Without tables of your own, rows are kept as JSON. To query them with SQL, [put them in tables](#query-your-rows-with-sql).
 
 ```kotlin file=Todo.kt
 import kotlinx.serialization.Serializable
@@ -109,12 +109,60 @@ fun TodoList(client: SyncClient) {
 }
 ```
 
-Rows come in the order of their keys, so sort and filter them in Kotlin. To read once, use `all` or `get`:
+Rows come in the order of their keys. Sort and filter them in Kotlin, or [with SQL](#query-your-rows-with-sql). To read once, use `all` or `get`:
 
 ```kotlin
 val list = client.collection(todos).all()
 val todo = client.collection(todos).get("todo-1")
 ```
+
+## Query your rows with SQL
+
+Sorting and filtering in Kotlin reads every row each time. For more than a few thousand rows, or to join collections, give the collection a table, with a column for each property:
+
+```kotlin
+val todos = syncCollection<Todo>("todos", table = "todos")
+```
+
+Create the table with a migration when you open the client:
+
+```kotlin {6-15}
+val client = SyncClient.open(
+    context,
+    "app.db",
+    listOf(todos),
+    listOf(server),
+    migrations = listOf(
+        """
+        CREATE TABLE todos (
+            id TEXT PRIMARY KEY,
+            title TEXT NOT NULL,
+            done INTEGER NOT NULL,
+            note TEXT
+        )
+        """,
+    ),
+)
+```
+
+Booleans are stored as `0` and `1`, and lists and nested classes as JSON text. They come back as the types of your class.
+
+`query` runs a `SELECT`. `liveQuery` runs it again after each change to the collections you list, from this device or another one:
+
+```kotlin
+val open = client.query<Todo>("SELECT * FROM todos WHERE done = ?", false)
+
+val live = client.liveQuery(todos) {
+    query<Todo>("SELECT * FROM todos WHERE NOT done ORDER BY title")
+}
+live.collect { list -> show(list) }
+```
+
+List every collection that the query reads. The `Flow` leaves out a result that equals the one before. A row can be any `@Serializable` class with properties named like the columns, such as one for a count or a join.
+
+Each migration runs once per database, in order. To change a table later, add one at the end, such as `"ALTER TABLE todos ADD COLUMN due TEXT"`. Never edit or remove one that users already ran. A collection that had no table before moves its rows there by itself.
+
+Do not use foreign keys between synced tables. Their rows can arrive in any order.
 
 ## Save changes
 
@@ -275,6 +323,97 @@ A few rules keep the data right:
 - **Refuse only for good.** `PushRejectedException` sets a write aside. Any other error sends it again later, which is right for a lost connection or an expired token.
 - **Turn on `keepsRevisions`** if your server counts the writes of each record. Every write then has a `rev`, and `PushConflictException` reports that another device was first.
 
+## Keep the data in your own database
+
+If your app already uses [Room](https://developer.android.com/training/data-storage/room) or another SQLite library, the client can keep everything in that database. Sync writes then go through your library, so its queries and flows see them.
+
+A `DatabaseAdapter` runs the client's SQL in a transaction of your library. This one is for Room 3:
+
+```kotlin file=RoomAdapter.kt
+import androidx.room3.PooledConnection
+import androidx.room3.RoomDatabase
+import androidx.room3.immediateTransaction
+import androidx.room3.useWriterConnection
+import androidx.sqlite.SQLITE_DATA_FLOAT
+import androidx.sqlite.SQLITE_DATA_INTEGER
+import androidx.sqlite.SQLITE_DATA_NULL
+import androidx.sqlite.SQLiteStatement
+import org.ezkits.sync.DatabaseAdapter
+import org.ezkits.sync.DatabaseTransaction
+
+class RoomAdapter(private val database: RoomDatabase) : DatabaseAdapter {
+    override suspend fun transaction(work: suspend (DatabaseTransaction) -> Unit) {
+        database.useWriterConnection { connection ->
+            connection.immediateTransaction { work(RoomTransaction(this)) }
+        }
+        database.invalidationTracker.refreshAsync()
+    }
+}
+
+private class RoomTransaction(private val connection: PooledConnection) : DatabaseTransaction {
+    override suspend fun execute(sql: String, arguments: List<Any?>) {
+        query(sql, arguments)
+    }
+
+    override suspend fun query(sql: String, arguments: List<Any?>): List<List<Any?>> =
+        connection.usePrepared(sql) { statement ->
+            arguments.forEachIndexed { index, value -> statement.bind(index + 1, value) }
+            buildList {
+                while (statement.step()) add(List(statement.getColumnCount(), statement::value))
+            }
+        }
+}
+
+private fun SQLiteStatement.bind(index: Int, value: Any?) = when (value) {
+    null -> bindNull(index)
+    is Long -> bindLong(index, value)
+    is Double -> bindDouble(index, value)
+    else -> bindText(index, value as String)
+}
+
+private fun SQLiteStatement.value(index: Int): Any? = when (getColumnType(index)) {
+    SQLITE_DATA_NULL -> null
+    SQLITE_DATA_INTEGER -> getLong(index)
+    SQLITE_DATA_FLOAT -> getDouble(index)
+    else -> getText(index)
+}
+```
+
+Your entity is also the collection's row, and Room creates its table:
+
+```kotlin file=Todo.kt
+@Entity(tableName = "todos")
+@Serializable
+data class Todo(@PrimaryKey val id: String, val title: String, val done: Boolean = false)
+
+val todos = syncCollection<Todo>("todos", table = "todos")
+```
+
+Pass the adapter instead of a file. The bundled driver brings a SQLite that is new enough on every Android version:
+
+```kotlin
+val database = Room.databaseBuilder<AppDatabase>(context, "app.db")
+    .setDriver(BundledSQLiteDriver())
+    .build()
+
+val client = SyncClient.open(RoomAdapter(database), listOf(todos), listOf(server))
+```
+
+Read with your DAOs. A DAO's `Flow` sees what sync brings, and so does a live query:
+
+```kotlin
+val live = client.liveQuery(todos) { database.todos().open() }
+```
+
+`client.query` is only for the client's own database. A few rules keep the data right:
+
+- **Create the tables first**, with your library's migrations. The client only creates its own, whose names start with `ez_sync_`.
+- **Write synced tables through the client.** A change that you make with Room directly is saved, but never sent. Other tables are yours.
+- **Do not drop tables to migrate**, as `fallbackToDestructiveMigration` does. The client would still count the lost rows as downloaded, and not ask for them again. Delete the whole file instead.
+- **Use `runBlocking` for blocks that cannot suspend**, such as a `transaction { }` of SQLDelight: `transaction { runBlocking { work(...) } }`.
+
+Each row costs a few calls between the engine and your library, so a large first download takes longer than in the client's own database.
+
 ## Use several servers
 
 A server can sync some of the collections. One without a list syncs all the others:
@@ -294,5 +433,6 @@ In your own adapter, override `collections`. A collection that no server syncs s
 - **One client per file.** Opening a file twice throws an error, so open it in your `Application` and not in an activity.
 - **One file per user.** When another user signs in, call `client.close()`, and open a client with another file name.
 - **Large numbers.** Whole numbers are exact up to 2⁵³. Keep larger ones as text.
+- **No binary columns.** Rows sync as JSON, so a query that returns a `BLOB` fails.
 
 See the [example app](https://github.com/Ez-Kits/sync/tree/main/examples/android) and the [API reference](../api/kotlin.md).

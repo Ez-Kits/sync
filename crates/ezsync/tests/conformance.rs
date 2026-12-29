@@ -1,5 +1,6 @@
 //! Runs the conformance suite (`crates/ezsync-conformance/scenarios`) against the native
-//! client: its SQLite database, local writes, resolver and sync events, with a scripted server.
+//! client: its SQLite database, with and without tables, and the app's own; local writes,
+//! resolver and sync events, with a scripted server.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -10,10 +11,12 @@ use std::time::Duration;
 use ezsync::core::engine::{
     LocalFuture, PullSink, PushError, PushRequest, Subscription, Transport,
 };
-use ezsync::core::host::{Dialect, Executor, HostFuture, Param, Row};
+use ezsync::core::host::{Dialect, Executor, HostError, HostFuture, Param, Row};
 use ezsync::core::store::Store;
 use ezsync::core::{Event, Map, Op, PrimaryKey, RecordKey, Value};
-use ezsync::{Client, Resolution, SyncEvent};
+use ezsync::{
+    Client, DatabaseAdapter, DatabaseTransaction, Resolution, SqlValue, SyncEvent, TransactionBody,
+};
 use ezsync_conformance::{ChangeType, RemoteChange, Resolver, Scenario, Server, Step};
 use tokio::sync::broadcast::Receiver;
 
@@ -150,14 +153,105 @@ fn drain(events: &mut Receiver<SyncEvent>, parked: &mut Vec<String>) {
     }
 }
 
-async fn run(scenario: &Scenario, path: PathBuf) {
+#[derive(Clone, Copy, Debug)]
+enum Storage {
+    /// JSON documents in the client's own database.
+    Documents,
+    /// A table in the client's own database.
+    Table,
+    /// A table in the app's database.
+    App,
+}
+
+const TABLE: &str = "CREATE TABLE todos (id INTEGER PRIMARY KEY, title TEXT, done BOOLEAN)";
+
+/// An app's database library whose every step waits.
+struct AppDatabase(Rc<rusqlite::Connection>);
+
+struct AppTransaction(Rc<rusqlite::Connection>);
+
+impl AppTransaction {
+    async fn run(
+        &self,
+        sql: &str,
+        arguments: &[SqlValue],
+    ) -> Result<Vec<Vec<SqlValue>>, HostError> {
+        tokio::task::yield_now().await;
+        let error = |error: rusqlite::Error| HostError(error.to_string());
+        let arguments = arguments.iter().map(|argument| match argument {
+            SqlValue::Null => rusqlite::types::Value::Null,
+            SqlValue::Integer(number) => (*number).into(),
+            SqlValue::Real(number) => (*number).into(),
+            SqlValue::Text(text) => text.clone().into(),
+        });
+        let mut statement = self.0.prepare(sql).map_err(error)?;
+        let columns = statement.column_count();
+        let rows = statement.query_map(rusqlite::params_from_iter(arguments), |row| {
+            (0..columns)
+                .map(|index| {
+                    Ok(match row.get(index)? {
+                        rusqlite::types::Value::Integer(number) => SqlValue::Integer(number),
+                        rusqlite::types::Value::Real(number) => SqlValue::Real(number),
+                        rusqlite::types::Value::Text(text) => SqlValue::Text(text),
+                        _ => SqlValue::Null,
+                    })
+                })
+                .collect()
+        });
+        let rows: Result<Vec<_>, _> = rows.map_err(error)?.collect();
+        rows.map_err(error)
+    }
+}
+
+impl DatabaseTransaction for AppTransaction {
+    fn execute<'a>(&'a self, sql: &'a str, arguments: &'a [SqlValue]) -> HostFuture<'a, ()> {
+        Box::pin(async move { self.run(sql, arguments).await.map(drop) })
+    }
+
+    fn query<'a>(
+        &'a self,
+        sql: &'a str,
+        arguments: &'a [SqlValue],
+    ) -> HostFuture<'a, Vec<Vec<SqlValue>>> {
+        Box::pin(self.run(sql, arguments))
+    }
+}
+
+impl DatabaseAdapter for AppDatabase {
+    fn transaction<'a>(&'a self, mut body: TransactionBody<'a>) -> HostFuture<'a, ()> {
+        Box::pin(async move {
+            assert!(self.0.is_autocommit(), "one transaction at a time");
+            self.0.execute_batch("BEGIN").unwrap();
+            tokio::task::yield_now().await;
+            let result = body(Rc::new(AppTransaction(self.0.clone()))).await;
+            let end = if result.is_ok() { "COMMIT" } else { "ROLLBACK" };
+            self.0.execute_batch(end).unwrap();
+            result
+        })
+    }
+}
+
+async fn run(scenario: &Scenario, storage: Storage, path: PathBuf) {
     let _ = std::fs::remove_file(&path);
     let server = Rc::new(RefCell::new(ServerState {
         server: scenario.server.clone(),
         ..Default::default()
     }));
-    let mut builder = Client::builder()
-        .path(&path)
+    let mut builder = match storage {
+        Storage::Documents => Client::builder().path(&path),
+        Storage::Table => Client::builder()
+            .path(&path)
+            .migrations([TABLE])
+            .table("todos", "todos"),
+        Storage::App => {
+            let connection = rusqlite::Connection::open(&path).unwrap();
+            connection.execute_batch(TABLE).unwrap();
+            Client::builder()
+                .database(AppDatabase(Rc::new(connection)))
+                .table("todos", "todos")
+        }
+    };
+    builder = builder
         .dynamic_collection("todos", PrimaryKey::Single("id".into()))
         .transport(ScriptedTransport(server.clone()))
         .revisioned(scenario.revisioned);
@@ -175,13 +269,14 @@ async fn run(scenario: &Scenario, path: PathBuf) {
     let inspect = Inspect(rusqlite::Connection::open(&path).unwrap());
     let store = Store::new(Dialect::Sqlite);
     for (id, row) in &scenario.given.rows {
-        inspect
-            .0
-            .execute(
-                "INSERT INTO ez_sync_rows (collection, id, data) VALUES ('todos', ?1, ?2)",
-                (id, serde_json::to_string(row).unwrap()),
-            )
-            .unwrap();
+        let row = serde_json::to_string(row).unwrap();
+        let sql = match storage {
+            Storage::Documents => {
+                "INSERT INTO ez_sync_rows (collection, id, data) VALUES ('todos', ?1, ?2)"
+            }
+            _ => "INSERT INTO todos (id, title, done) VALUES (?1, ?2 ->> 'title', ?2 ->> 'done')",
+        };
+        inspect.0.execute(sql, (id, row)).unwrap();
     }
     for (id, rev) in &scenario.given.revisions {
         store
@@ -196,7 +291,7 @@ async fn run(scenario: &Scenario, path: PathBuf) {
             .unwrap();
     }
 
-    let label = |what: &str| format!("{}: {what}", scenario.name);
+    let label = |what: &str| format!("{} ({storage:?}): {what}", scenario.name);
     for step in &scenario.steps {
         match step {
             Step::Start => {
@@ -257,9 +352,17 @@ async fn run(scenario: &Scenario, path: PathBuf) {
                         .map(|(id, row)| (id.clone(), serde_json::Value::Object(row.clone())))
                         .collect();
                     let got: BTreeMap<String, serde_json::Value> = client
-                        .rows("todos")
+                        .fetch_rows("todos")
+                        .await
                         .unwrap()
                         .into_iter()
+                        .map(|mut row| {
+                            // A table has every column, a document only the fields it got.
+                            row.as_object_mut()
+                                .unwrap()
+                                .retain(|_, field| !field.is_null());
+                            row
+                        })
                         .map(|row| (row["id"].to_string(), row))
                         .collect();
                     assert_eq!(got, want, "{}", label("rows"));
@@ -324,7 +427,10 @@ fn conformance() {
     std::fs::create_dir_all(&dir).unwrap();
     tokio::task::LocalSet::new().block_on(&runtime, async {
         for scenario in &scenarios {
-            run(scenario, dir.join(format!("{}.db", scenario.name))).await;
+            for storage in [Storage::Documents, Storage::Table, Storage::App] {
+                let file = format!("{}-{storage:?}.db", scenario.name);
+                run(scenario, storage, dir.join(file)).await;
+            }
         }
     });
     let _ = std::fs::remove_dir_all(&dir);

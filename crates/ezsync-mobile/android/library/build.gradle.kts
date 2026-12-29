@@ -2,6 +2,8 @@ import com.android.build.api.dsl.LibraryExtension
 
 plugins {
     id("com.android.library")
+    kotlin("plugin.serialization")
+    id("com.google.devtools.ksp")
     id("com.vanniktech.maven.publish")
 }
 
@@ -68,6 +70,9 @@ dependencies {
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     androidTestImplementation(kotlin("test-junit"))
+    androidTestImplementation("androidx.room3:room3-runtime:3.0.3")
+    androidTestImplementation("androidx.sqlite:sqlite-bundled:2.7.1")
+    kspAndroidTest("androidx.room3:room3-compiler:3.0.3")
 }
 
 mavenPublishing { coordinates(artifactId = "ezsync-android") }
