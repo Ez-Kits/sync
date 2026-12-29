@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@ez-kits/sync-client-react-native": "latest",
+    "drizzle-orm": "1.0.0-rc.5",
     "expo": "~58.1.5",
     "expo-crypto": "~58.0.9",
     "react": "19.3.0",

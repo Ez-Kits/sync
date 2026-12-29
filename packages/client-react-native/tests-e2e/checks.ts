@@ -3,7 +3,10 @@
  * and a simulator by the app of this folder. Throws at the first thing that is wrong.
  */
 import type * as Sync from "../src/index.ts";
-import type { ChangeEvent, SyncAdapter } from "../src/index.ts";
+import type * as SyncDrizzle from "../src/drizzle.ts";
+import type { ChangeEvent, ExpoSqliteConnection, SyncAdapter } from "../src/index.ts";
+import { and, count, desc, eq } from "drizzle-orm";
+import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 interface Todo {
   id: string;
@@ -17,8 +20,16 @@ interface Seat {
   taken: boolean;
 }
 
+/** JSON with the fields of objects in order. */
+const describe = (value: unknown) =>
+  JSON.stringify(value, (_, part: unknown) =>
+    part && typeof part === "object" && !Array.isArray(part)
+      ? Object.fromEntries(Object.entries(part).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : part,
+  );
+
 function equal(actual: unknown, expected: unknown, what: string): void {
-  const [is, should] = [JSON.stringify(actual), JSON.stringify(expected)];
+  const [is, should] = [describe(actual), describe(expected)];
   if (is !== should) throw new Error(`${what}: got ${is}, not ${should}`);
 }
 
@@ -98,7 +109,7 @@ class Server {
 export async function runChecks(sync: typeof Sync): Promise<void> {
   const { createSyncClient, syncCollection } = sync;
   const todos = syncCollection<Todo>("todos");
-  const seats = syncCollection<Seat>("seats", ["row", "place"]);
+  const seats = syncCollection<Seat>("seats", { key: ["row", "place"] });
   const collections = [todos, seats];
   const database = `checks-${Date.now()}.db`;
 
@@ -199,5 +210,118 @@ export async function runChecks(sync: typeof Sync): Promise<void> {
   equal(await phone.rejectedWrites(), [event.writeId], "the refused writes");
   await phone.discard(event.writeId);
   await nothingWaits(phone);
+  await Promise.all([phone.close(), tablet.close()]);
+}
+
+const tasks = sqliteTable("tasks", {
+  id: text().primaryKey(),
+  list: text().notNull(),
+  title: text().notNull(),
+  done: integer({ mode: "boolean" }).notNull(),
+  tags: text({ mode: "json" }).$type<string[]>(),
+});
+const lists = sqliteTable("lists", { id: text().primaryKey(), title: text().notNull() });
+const TABLES = [
+  "CREATE TABLE tasks (id TEXT PRIMARY KEY, list TEXT NOT NULL, title TEXT NOT NULL, done INTEGER NOT NULL, tags TEXT)",
+  "CREATE TABLE lists (id TEXT PRIMARY KEY, title TEXT NOT NULL)",
+];
+
+/** Tables, live queries, Drizzle, and the app's own database, which `connect` opens. */
+export async function runDatabaseChecks(
+  sync: typeof Sync,
+  { createDrizzle, drizzleCollection }: typeof SyncDrizzle,
+  connect: (name: string) => Promise<ExpoSqliteConnection>,
+): Promise<void> {
+  const taskRows = drizzleCollection("tasks", tasks);
+  const listRows = drizzleCollection("lists", lists);
+  const collections = [taskRows, listRows];
+  const server = new Server(sync.PushRejectedError);
+  const phone = sync.createSyncClient({
+    database: null,
+    collections,
+    migrations: TABLES,
+    servers: [server.adapter()],
+  });
+  const db = createDrizzle(phone);
+  const milk = { id: "a", list: "l", title: "Milk", done: false, tags: ["shop"] };
+  await phone.write((writes) => {
+    writes.insert(listRows, { id: "l", title: "Home" });
+    writes.insert(taskRows, milk);
+    writes.insert(taskRows, { id: "b", list: "l", title: "Bread", done: true, tags: null });
+  });
+  equal(
+    await phone.query("SELECT id, done FROM tasks WHERE done = ?", [true]),
+    [{ id: "b", done: 1 }],
+    "a query",
+  );
+  equal(await db.select().from(tasks).where(eq(tasks.done, false)), [milk], "a Drizzle query");
+  equal(
+    await db
+      .select({ title: lists.title, task: tasks.title })
+      .from(tasks)
+      .innerJoin(lists, eq(tasks.list, lists.id))
+      .orderBy(desc(tasks.title)),
+    [
+      { title: "Home", task: "Milk" },
+      { title: "Home", task: "Bread" },
+    ],
+    "a join of columns with one name",
+  );
+  let refused = "";
+  await phone.query("DELETE FROM tasks").catch((error: Error) => (refused = error.message));
+  if (!refused) throw new Error("a query could write");
+
+  // The same data in a database that the app opened.
+  const connection = await connect(`checks-own-${Date.now()}.db`);
+  for (const table of TABLES) await connection.execAsync(table);
+  const tablet = sync.createSyncClient({
+    database: sync.expoSqliteAdapter(connection),
+    collections,
+    servers: [server.adapter()],
+  });
+  const read = async (sql: string) => {
+    const statement = await connection.prepareAsync(sql);
+    const result = await statement.executeForRawResultAsync([]);
+    const rows = await result.getAllAsync();
+    await statement.finalizeAsync();
+    return rows;
+  };
+  phone.start();
+  tablet.start();
+  const isLastTask = and(eq(tasks.done, false), eq(tasks.title, "Eggs"));
+  const eggs = until<{ total: number }[]>(
+    (onData) =>
+      phone.liveQuery({
+        collections: [taskRows],
+        query: () => db.select({ total: count() }).from(tasks).where(isLastTask),
+        onData,
+      }),
+    ([row]) => row?.total === 1,
+    "the tablet's task in the phone's live query",
+  );
+  await until<unknown[]>(
+    (onData) =>
+      tablet.liveQuery({
+        collections: [taskRows],
+        query: () => read("SELECT id, done, tags FROM tasks ORDER BY id"),
+        onData,
+      }),
+    (rows) => JSON.stringify(rows) === '[["a",0,"[\\"shop\\"]"],["b",1,null]]',
+    "the phone's tasks in the tablet's own database",
+  );
+  const onTablet = tablet.collection(taskRows);
+  await onTablet.insert({ id: "c", list: "l", title: "Eggs", done: false, tags: [] });
+  await eggs;
+  equal(await onTablet.get("a"), milk, "a row of the app's database");
+  // Nothing of a write that fails stays.
+  let failed = "";
+  await tablet
+    .write((writes) => {
+      writes.delete(taskRows, "a");
+      writes.insert(taskRows, { id: "d", list: "l", done: false } as never);
+    })
+    .catch((error: Error) => (failed = error.message));
+  if (!failed) throw new Error("a row without its title was saved");
+  equal(await read("SELECT count(*) FROM tasks"), [[3]], "the rows after a failed write");
   await Promise.all([phone.close(), tablet.close()]);
 }

@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, expect, test, vi } from "vite-plus/test";
 import { startServer } from "../../sync-durable-object/tests-native/server.ts";
 import * as sync from "../src";
-import { runChecks, until } from "../tests-e2e/checks.ts";
+import * as syncDrizzle from "../src/drizzle.ts";
+import { connect } from "../tests/expo-sqlite.ts";
+import { runChecks, runDatabaseChecks, until } from "../tests-e2e/checks.ts";
 import { engine, stopEngine } from "./engine.ts";
 
 vi.stubGlobal("__DEV__", false);
@@ -23,6 +25,9 @@ afterAll(() => {
 });
 
 test("does on the real engine what it does on a phone", () => runChecks(sync));
+
+test("keeps rows in tables, and in the app's own database", () =>
+  runDatabaseChecks(sync, syncDrizzle, connect));
 
 test("two devices sync through the real Durable Object", async () => {
   const user = `react-native-${crypto.randomUUID()}`;

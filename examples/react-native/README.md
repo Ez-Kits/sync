@@ -7,7 +7,8 @@ Package: [`@ez-kits/sync-client-react-native`](../../packages/client-react-nativ
 ## What it shows
 
 - `sync.ts` opens one client for the whole app and syncs while the app is on screen.
-- `App.tsx` shows a live list with `useRows`. Changes from other devices arrive by themselves.
+- `sync.ts` also keeps the todos in a table, described with Drizzle.
+- `App.tsx` shows a live Drizzle query with `useLiveQuery`. Changes from other devices arrive by themselves.
 - Turn on airplane mode, add some todos, and turn it off again: the app counts the writes that wait, then sends them.
 
 ## Run it

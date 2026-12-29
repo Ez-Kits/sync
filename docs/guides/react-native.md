@@ -46,7 +46,7 @@ export interface Member {
 }
 
 export const todos = syncCollection<Todo>("todos");
-export const members = syncCollection<Member>("members", ["groupId", "userId"]);
+export const members = syncCollection<Member>("members", { key: ["groupId", "userId"] });
 
 export const client = createSyncClient({
   database: "app.db",
@@ -57,7 +57,7 @@ export const client = createSyncClient({
 client.syncWhileVisible();
 ```
 
-The name and the fields of a collection must match the ones on the server. The key is `id`, unless you name other fields. You do not create tables on the device.
+The name and the fields of a collection must match the ones on the server. The key is `id`, unless you name other fields. You only create tables on the device to [query them](#query-your-rows-with-sql).
 
 The token is what your Worker checks. Ez Sync asks for one each time it connects, and when the server says that the old one ran out. If your function throws, Ez Sync tries again later.
 
@@ -87,7 +87,7 @@ export function TodoList() {
 }
 ```
 
-Rows come in the order of their keys, so sort and filter them in JavaScript. A row that did not change stays the same object, so a memoized list item does not render again. For one row, use `useRow(client, todos, "todo-1")`.
+Rows come in the order of their keys. Sort and filter them in JavaScript, or [with SQL](#query-your-rows-with-sql). A row that did not change stays the same object, so a memoized list item does not render again. For one row, use `useRow(client, todos, "todo-1")`.
 
 To read once, outside a component, use `all` or `get`:
 
@@ -97,6 +97,136 @@ import { client, todos } from "./sync";
 const list = await client.collection(todos).all();
 const todo = await client.collection(todos).get("todo-1");
 ```
+
+## Query your rows with SQL
+
+Sorting and filtering in JavaScript reads every row each time. For more than a few thousand rows, or to join collections, give the collection a table with a column for each field. Create the table with a migration:
+
+```ts file=sync.ts {10,15-22}
+import { createSyncClient, syncCollection } from "@ez-kits/sync-client-react-native";
+
+export interface Todo {
+  id: string;
+  title: string;
+  done: boolean;
+  tags: string[] | null;
+}
+
+export const todos = syncCollection<Todo>("todos", { table: "todos" });
+
+export const client = createSyncClient({
+  database: "app.db",
+  collections: [todos],
+  migrations: [
+    `CREATE TABLE todos (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      done BOOLEAN NOT NULL,
+      tags JSON
+    )`,
+  ],
+});
+```
+
+SQLite has no booleans or lists. Declare such columns as `BOOLEAN` or `JSON`, and they come back as in your type.
+
+`useLiveQuery` runs a query now, and again after each change to the collections you list, from this device or another one:
+
+```tsx file=OpenTodos.tsx {6-10}
+import { useLiveQuery } from "@ez-kits/sync-client-react-native";
+import { Text } from "react-native";
+import { client, type Todo, todos } from "./sync";
+
+export function OpenTodos({ search }: { search: string }) {
+  const { data = [] } = useLiveQuery(client, {
+    collections: [todos],
+    query: () => client.query<Todo>("SELECT * FROM todos WHERE NOT done AND title LIKE ?", [`%${search}%`]),
+    deps: [search],
+  });
+  return data.map((todo) => <Text key={todo.id}>{todo.title}</Text>);
+}
+```
+
+List every collection that the query reads, and in `deps` every value that it uses from the component. Outside a component, use `client.query` once, or `client.liveQuery`:
+
+```ts
+import { client, type Todo, todos } from "./sync";
+
+const stop = client.liveQuery({
+  collections: [todos],
+  query: () => client.query<Todo>("SELECT * FROM todos ORDER BY title"),
+  onData: (list) => console.log(`${list.length} todos`),
+});
+```
+
+A few rules for tables:
+
+- **Queries only read.** Save changes [through the client](#save-changes), so that they sync.
+- **Never edit or remove a migration** that users already ran. Each one runs once per database, in order. To change a table, add one at the end, such as `"ALTER TABLE todos ADD COLUMN due TEXT"`.
+- **No foreign keys between synced tables.** Their rows can arrive in any order.
+
+A collection that had no table before moves its rows there by itself.
+
+## Query with Drizzle
+
+Install [Drizzle](https://orm.drizzle.team) to write queries in TypeScript, as in your web app:
+
+```bash
+npm install drizzle-orm@1.0.0-rc.5
+```
+
+`drizzleCollection` makes a collection from a Drizzle table, and `createDrizzle` reads the client's database:
+
+```ts file=sync.ts {12,25}
+import { createSyncClient } from "@ez-kits/sync-client-react-native";
+import { createDrizzle, drizzleCollection } from "@ez-kits/sync-client-react-native/drizzle";
+import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+
+export const todos = sqliteTable("todos", {
+  id: text().primaryKey(),
+  title: text().notNull(),
+  done: integer({ mode: "boolean" }).notNull(),
+  tags: text({ mode: "json" }).$type<string[]>(),
+});
+
+export const todosCollection = drizzleCollection("todos", todos);
+
+export const client = createSyncClient({
+  database: "app.db",
+  collections: [todosCollection],
+  migrations: [
+    `CREATE TABLE todos (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      done INTEGER NOT NULL,
+      tags TEXT
+    )`,
+  ],
+});
+
+export const db = createDrizzle(client);
+```
+
+`drizzle-kit generate` writes the SQL of the migrations for you.
+
+Use `db` in a live query:
+
+```tsx file=OpenTodos.tsx {9}
+import { useLiveQuery } from "@ez-kits/sync-client-react-native";
+import { eq } from "drizzle-orm";
+import { Text } from "react-native";
+import { client, db, todos, todosCollection } from "./sync";
+
+export function OpenTodos() {
+  const { data = [] } = useLiveQuery(client, {
+    collections: [todosCollection],
+    query: () => db.select().from(todos).where(eq(todos.done, false)),
+  });
+  return data.map((todo) => <Text key={todo.id}>{todo.title}</Text>);
+}
+```
+
+A column must have the name of its field. Rows sync as JSON, so store a date as a number or as text: `drizzleCollection` refuses `timestamp`, `blob` and `bigint` columns.
 
 ## Save changes
 
@@ -236,9 +366,56 @@ export const client = createSyncClient({
 });
 ```
 
+## Keep the data in your own database
+
+If your app already uses SQLite, the client can keep everything in that database. Your own queries then see the synced rows, next to your other tables.
+
+With [expo-sqlite](https://docs.expo.dev/versions/latest/sdk/sqlite/), give the client a connection of its own:
+
+```ts file=sync.ts {8-9,12}
+import { createSyncClient, expoSqliteAdapter, syncCollection } from "@ez-kits/sync-client-react-native";
+import { openDatabaseSync } from "expo-sqlite";
+
+export const todos = syncCollection<{ id: string; title: string }>("todos", { table: "todos" });
+
+export const database = openDatabaseSync("app.db");
+database.execSync("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;");
+database.execSync("CREATE TABLE IF NOT EXISTS todos (id TEXT PRIMARY KEY, title TEXT NOT NULL)");
+const connection = openDatabaseSync("app.db", { useNewConnection: true });
+
+export const client = createSyncClient({
+  database: expoSqliteAdapter(connection),
+  collections: [todos],
+});
+```
+
+Read with your own library, also in a live query:
+
+```tsx file=TodoList.tsx
+import { useLiveQuery } from "@ez-kits/sync-client-react-native";
+import { Text } from "react-native";
+import { client, database, todos } from "./sync";
+
+export function TodoList() {
+  const { data = [] } = useLiveQuery(client, {
+    collections: [todos],
+    query: () => database.getAllAsync<{ id: string; title: string }>("SELECT * FROM todos"),
+  });
+  return data.map((todo) => <Text key={todo.id}>{todo.title}</Text>);
+}
+```
+
+For another library, write a [`DatabaseAdapter`](../api/react-native.md#databaseadapter): one function that runs the client's SQL in a transaction. A few rules keep the data right:
+
+- **Create the tables first**, before you create the client. The client only creates its own, whose names start with `ez_sync_`.
+- **Write synced tables through the client.** A change that you make with your library is saved, but never sent. Other tables are yours.
+- **Do not drop synced tables.** The client would still count the lost rows as downloaded. Delete the whole file instead.
+
+`client.query` and `createDrizzle` are only for the client's own database. Each statement crosses to JavaScript and back, so a large first download takes longer than in the client's own database.
+
 ## Good to know
 
-- **Not the web client.** `@ez-kits/sync-client-core` needs WebAssembly, which React Native does not have. Packages that build on it, such as the Drizzle, TypeORM and Firebase ones, do not run in React Native either.
+- **Not the web client.** `@ez-kits/sync-client-core` needs WebAssembly, which React Native does not have. Packages that build on it, such as `@ez-kits/sync-client-drizzle-adapter` and the TypeORM and Firebase ones, do not run in React Native either.
 - **CocoaPods on iOS.** React Native's experimental setup without CocoaPods is not supported yet.
 - **No sync in the background.** Writes made before the app left the screen are safe, and are sent when it is open again.
 - **One client per file.** Create the client outside your components. In development, Fast Refresh can run its file again: the new client then closes the old one, and a warning tells you so.

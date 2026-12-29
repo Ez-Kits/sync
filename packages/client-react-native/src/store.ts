@@ -106,10 +106,26 @@ export class LiveStore<T> extends Store<LiveResult<T>> {
   }
 }
 
+/** Keeps the result, or the rows in it, that a query gives again. */
+export function keepSame<T>(previous: T, next: T): T {
+  if (isSame(previous, next)) return previous;
+  if (!Array.isArray(previous) || !Array.isArray(next)) return next;
+  // By place: which rows belong together is only known to the query.
+  return next.map((row, i) => (isSame(previous[i], row) ? (previous[i] as unknown) : row)) as T;
+}
+
+function isPlain(value: object): boolean {
+  const prototype: unknown = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null || Array.isArray(value);
+}
+
 /** Whether two values of JSON are the same. */
 export function isSame(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (typeof a !== "object" || typeof b !== "object" || !a || !b) return false;
+  // Query builders and other libraries also give dates and objects of classes.
+  if (a instanceof Date && b instanceof Date) return a.getTime() === b.getTime();
+  if (!isPlain(a) || !isPlain(b)) return false;
   const [first, second] = [Object.entries(a), Object.entries(b)];
   return (
     Array.isArray(a) === Array.isArray(b) &&

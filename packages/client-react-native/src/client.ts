@@ -9,10 +9,12 @@ import type {
   NativeChange,
   NativePullState,
 } from "./messages.ts";
+import { runTransaction } from "./database.ts";
 import { describeServers, runPull, runPush } from "./servers.ts";
-import { LiveStore, Store } from "./store.ts";
+import { keepSame, LiveStore, Store } from "./store.ts";
 import type {
   Conflict,
+  DatabaseAdapter,
   DurableObject,
   PullState,
   RowKey,
@@ -32,8 +34,16 @@ export interface Writes {
   delete<Row extends object>(collection: SyncCollection<Row>, key: RowKey<Row>): void;
 }
 
-/** The clients that have a database file open, to close one that Fast Refresh opens again. */
-const openFiles = new Map<string, SyncClient>();
+/** A query, and the collections that it reads. */
+export interface LiveQuery<Result> {
+  /** Run it again after a change to one of these. Default: to any collection. */
+  collections?: readonly SyncCollection<any>[];
+  /** Reads what the app needs, with `client.query` or with the app's own library. */
+  query: (client: SyncClient) => Result | PromiseLike<Result>;
+}
+
+/** The clients that have a database open, to close one that Fast Refresh opens again. */
+const openFiles = new Map<string | DatabaseAdapter, SyncClient>();
 
 /**
  * A database of synced collections. Writes are saved on the device right away and sent to the
@@ -50,6 +60,8 @@ export class SyncClient {
   private readonly disconnect: () => void;
   private readonly listeners = new Set<(event: SyncEvent) => void>();
   private readonly collections: Map<string, CollectionClient<any>>;
+  /** The live queries that something watches, with the names of their collections. */
+  private readonly liveQueries = new Map<LiveStore<any>, readonly string[] | undefined>();
   /** Calls wait for another client to close the file first. */
   private readonly opening: Promise<unknown> | undefined;
   private closing: Promise<void> | undefined;
@@ -107,6 +119,64 @@ export class SyncClient {
       delete: ({ name }, key) => writes.push({ type: "delete", collection: name, key }),
     });
     await this.call({ method: "write", writes });
+  }
+
+  /**
+   * Run a `SELECT` on the tables of the collections. Arguments are strings, numbers, booleans or
+   * `null`, for the `?` in the SQL. It cannot write: use `collection` or `write` for that.
+   *
+   * ```ts
+   * const open = await client.query<Todo>("SELECT * FROM todos WHERE done = ?", [false]);
+   * ```
+   *
+   * With a `DatabaseAdapter`, read the database with its own library instead.
+   */
+  async query<Row extends object>(sql: string, args: readonly unknown[] = []): Promise<Row[]> {
+    return (await this.call({ method: "query", sql, arguments: args })) as Row[];
+  }
+
+  /** `query` for query builders: each row has its values in the order of the columns. */
+  async queryRows(sql: string, args: readonly unknown[] = []): Promise<unknown[][]> {
+    return (await this.call({ method: "queryRows", sql, arguments: args })) as unknown[][];
+  }
+
+  /**
+   * Calls `onData` with the result of `query` now, and again after each change to one of the
+   * `collections`, from this app or from the server. A result equal to the one before is left
+   * out. Returns a function that stops it.
+   *
+   * ```ts
+   * const stop = client.liveQuery({
+   *   collections: [todos],
+   *   query: () => client.query<Todo>("SELECT * FROM todos WHERE NOT done ORDER BY title"),
+   *   onData: (open) => show(open),
+   * });
+   * ```
+   */
+  liveQuery<Result>({
+    onData,
+    onError,
+    ...query
+  }: LiveQuery<Result> & {
+    onData: (data: Result) => void;
+    onError?: (error: Error) => void;
+  }): () => void {
+    return this.liveStoreOf(query).observeData(onData, onError);
+  }
+
+  /** For hooks: the result of a query, kept up to date while something watches it. */
+  liveStoreOf<Result>({ collections, query }: LiveQuery<Result>): LiveStore<Result> {
+    const names = collections?.map(({ name }) => name);
+    for (const collection of collections ?? []) this.collection(collection);
+    const live: LiveStore<Result> = new LiveStore(
+      async () => query(this),
+      keepSame,
+      (isWatched) => {
+        if (isWatched) this.liveQueries.set(live, names);
+        else this.liveQueries.delete(live);
+      },
+    );
+    return live;
   }
 
   /** Start syncing, or go on after `pause`. */
@@ -203,21 +273,24 @@ export class SyncClient {
     const previous = openFiles.get(database);
     openFiles.set(database, this);
     if (!previous) return undefined;
+    const name = typeof database === "string" ? `"${database}"` : "the app's database";
     console.warn(
-      `ez_sync: "${database}" was opened again, so the client that had it open was closed. ` +
+      `ez_sync: ${name} was opened again, so the client that had it open was closed. ` +
         "Fast Refresh does this. If you did not change a file, create the client only once.",
     );
     return previous.close();
   }
 
   private async open(servers: ReturnType<typeof describeServers>): Promise<void> {
-    const { database, collections, resolveConflict } = this.config;
+    const { database, collections, migrations = [], resolveConflict } = this.config;
     if (this.opening) await this.opening;
     const states = await request({
       type: "open",
       client: this.name,
-      database,
-      collections: collections.map(({ name, key }) => ({ name, key })),
+      database: typeof database === "string" ? database : null,
+      appDatabase: typeof database === "object" && database !== null,
+      migrations,
+      collections: collections.map(({ name, key, table }) => ({ name, key, table })),
       servers,
       resolves: resolveConflict !== undefined,
     });
@@ -247,6 +320,7 @@ export class SyncClient {
         return;
       case "missed":
         for (const collection of this.collections.values()) collection.changed();
+        this.refreshQueries();
         void this.pendingStore.refresh();
         return;
       case "outboxChanged":
@@ -259,11 +333,19 @@ export class SyncClient {
           if (changes.length === 0) continue;
           collection.changed(new Set(changes.map(({ recordId }) => recordId)));
         }
+        this.refreshQueries(new Set(event.changes.map(({ collection }) => collection)));
     }
     if (event.type === "localChanges" || event.type === "writeRejected") {
       void this.pendingStore.refresh();
     }
     for (const listener of this.listeners) listener(event);
+  }
+
+  /** Run the live queries again that read these collections, or all of them. */
+  private refreshQueries(changed?: ReadonlySet<string>): void {
+    for (const [live, names] of this.liveQueries) {
+      if (!changed || !names || names.some((name) => changed.has(name))) void live.refresh();
+    }
   }
 
   private onAsk(ask: Ask, asked: EngineRequest): void {
@@ -280,6 +362,9 @@ export class SyncClient {
         break;
       case "push":
         void runPush(servers![ask.server] as SyncAdapter, ask, asked);
+        break;
+      case "transaction":
+        void runTransaction(this.config.database as DatabaseAdapter, asked);
     }
   }
 

@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from "vite-plus/test";
 import {
   createSyncClient,
   syncCollection,
+  useLiveQuery,
   usePendingWrites,
   usePullState,
   useRow,
@@ -111,4 +112,39 @@ test("usePullState and usePendingWrites", async () => {
     });
   });
   expect(container.textContent).toBe("true 2");
+});
+
+test("useLiveQuery follows its deps and its latest query", async () => {
+  const { client, emit } = await openClient();
+  const query = vi.fn<(done: boolean, label: string) => string>(
+    (done, label) => `${done} ${label}`,
+  );
+  function Open({ done, label }: { done: boolean; label: string }) {
+    const { data, isPending } = useLiveQuery(client, {
+      collections: [todos],
+      query: () => query(done, label),
+      deps: [done],
+    });
+    return isPending ? "loading" : data;
+  }
+  const { container, rerender, unmount } = render(<Open done={false} label="a" />);
+  expect(container.textContent).toBe("loading");
+  await act(async () => undefined);
+  expect(container.textContent).toBe("false a");
+  await act(async () => rerender(<Open done={false} label="b" />));
+  expect(query).toHaveBeenCalledTimes(1);
+  await act(async () => emit(update("a")));
+  expect(container.textContent).toBe("false b");
+  await act(async () => rerender(<Open done label="b" />));
+  expect(container.textContent).toBe("true b");
+  unmount();
+  await emit(update("a"));
+  expect(query).toHaveBeenCalledTimes(3);
+
+  function Every() {
+    return useLiveQuery(client, { query: () => "every" }).data;
+  }
+  const every = render(<Every />);
+  await act(async () => undefined);
+  expect(every.container.textContent).toBe("every");
 });

@@ -29,7 +29,7 @@ test("rows have the collection's type", () => {
   void client.collection(todos).insert({ id: "a" });
   void client.collection(todos).update({ id: "a", title: "one" });
   // @ts-expect-error not a field of the row
-  syncCollection<Todo>("todos", "code");
+  syncCollection<Todo>("todos", { key: "code" });
 });
 
 test("adapters and conflict policies of the web client fit", () => {

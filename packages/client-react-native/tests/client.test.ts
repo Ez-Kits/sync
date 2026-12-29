@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
-import { createSyncClient, durableObject, type SyncClient, syncCollection } from "../src";
+import {
+  createSyncClient,
+  type DatabaseAdapter,
+  durableObject,
+  type SyncClient,
+  syncCollection,
+} from "../src";
 import {
   appState,
   opened,
@@ -26,7 +32,7 @@ interface Member {
 }
 
 const todos = syncCollection<Todo>("todos");
-const members = syncCollection<Member>("members", ["group", "user"]);
+const members = syncCollection<Member>("members", { key: ["group", "user"] });
 
 async function openClient(config: Partial<Parameters<typeof createSyncClient>[0]> = {}) {
   const client = createSyncClient({ database: null, collections: [todos, members], ...config });
@@ -36,7 +42,7 @@ async function openClient(config: Partial<Parameters<typeof createSyncClient>[0]
 test("opens a client with its collections and servers", async () => {
   const client = createSyncClient({
     database: "app.db",
-    collections: [todos, members, syncCollection<{ code: string }>("tags", "code")],
+    collections: [todos, members, syncCollection<{ code: string }>("tags", { key: "code" })],
     servers: [durableObject({ url: "https://a.example/sync", token: () => "t" })],
   });
   const { open } = await opened({ todos: { ...pullState, available: true, lastPulledAt: 5 } });
@@ -358,4 +364,172 @@ test("explains a missing native module", async () => {
   const fresh = await import("../src");
   const client = fresh.createSyncClient({ database: null, collections: [] });
   await expect(client.ready).rejects.toThrow("Expo Go cannot load it");
+});
+
+describe("live queries", () => {
+  const notes = syncCollection<Todo>("notes", {
+    table: { name: "my_notes", booleans: ["done"] },
+  });
+  const change = (collection: string) => ({
+    type: "localChanges" as const,
+    changes: [{ type: "update" as const, collection, recordId: "a", data: {} }],
+  });
+
+  test("tables, migrations and queries", async () => {
+    const tasks = syncCollection<Todo>("tasks", { table: "tasks" });
+    const migrations = ["CREATE TABLE tasks (id TEXT PRIMARY KEY)"];
+    const { client, open } = await openClient({ collections: [notes, tasks], migrations });
+    expect(open).toMatchObject({
+      migrations,
+      appDatabase: false,
+      collections: [
+        { name: "notes", table: { name: "my_notes", booleans: ["done"] } },
+        { name: "tasks", table: { name: "tasks" } },
+      ],
+    });
+    const rows = client.query<Todo>("SELECT * FROM tasks WHERE id = ?", ["a"]);
+    const call = await takeCall("query");
+    expect(call.call).toEqual({
+      method: "query",
+      sql: "SELECT * FROM tasks WHERE id = ?",
+      arguments: ["a"],
+    });
+    await reply(call, [{ id: "a" }]);
+    expect(await rows).toEqual([{ id: "a" }]);
+    const all = client.query("SELECT 1");
+    await reply(await takeCall("query"), []);
+    expect(await all).toEqual([]);
+    const values = client.queryRows("SELECT 1");
+    await reply(await takeCall("queryRows"), [[1]]);
+    expect(await values).toEqual([[1]]);
+  });
+
+  test("run again after a change to their collections", async () => {
+    const { client, emit } = await openClient();
+    const seen: unknown[] = [];
+    let result: unknown = [{ id: "a" }, { id: "b" }];
+    const query = vi.fn<(from: SyncClient) => unknown>(() => result);
+    const stop = client.liveQuery({
+      collections: [todos],
+      query,
+      onData: (data) => seen.push(data),
+      onError: (error) => seen.push(error.message),
+    });
+    await settle();
+    expect(query).toHaveBeenLastCalledWith(client);
+    await emit(change("members"));
+    expect(query).toHaveBeenCalledTimes(1);
+
+    // The same result again is no news, and rows that are the same stay the same.
+    result = [{ id: "a" }, { id: "b" }];
+    await emit(change("todos"));
+    expect(seen).toHaveLength(1);
+    result = [{ id: "a" }, { id: "c" }];
+    await emit(change("todos"));
+    expect(seen[1]).toEqual(result);
+    expect((seen[1] as object[])[0]).toBe((seen[0] as object[])[0]);
+    result = 2;
+    await emit({ type: "missed" });
+    query.mockRejectedValueOnce(new Error("no such table"));
+    await emit(change("todos"));
+    expect(seen.slice(2)).toEqual([2, "no such table"]);
+    stop();
+    await emit(change("todos"));
+    expect(query).toHaveBeenCalledTimes(5);
+
+    expect(() => client.liveQuery({ collections: [notes], query, onData() {} })).toThrow(
+      '"notes" is not a collection',
+    );
+    const every = client.liveQuery({ query, onData: () => undefined });
+    await settle();
+    await emit(change("members"));
+    expect(query).toHaveBeenCalledTimes(7);
+    every();
+  });
+
+  test("compare dates by their time, and never objects of classes", async () => {
+    class Entity {
+      constructor(readonly id: string) {}
+    }
+    const { client, emit } = await openClient();
+    const seen: unknown[] = [];
+    const results = [
+      [{ at: new Date(1) }],
+      [{ at: new Date(1) }],
+      [{ at: new Date(2) }],
+      [new Entity("a")],
+      [new Entity("a")],
+      [Object.assign(Object.create(null) as object, { id: "a" })],
+      [Object.assign(Object.create(null) as object, { id: "a" })],
+      [new Entity("a")],
+    ];
+    const stop = client.liveQuery({
+      query: () => results.shift(),
+      onData: (data) => seen.push(data),
+    });
+    await settle();
+    while (results.length > 0) await emit(change("todos"));
+    expect(seen).toHaveLength(6);
+    stop();
+  });
+});
+
+describe("the app's own database", () => {
+  const step = (sql: string, returnsRows: boolean) => ({ sql, arguments: ["a"], returnsRows });
+
+  test("runs the engine's statements in its transaction", async () => {
+    const log: unknown[] = [];
+    const adapter: DatabaseAdapter = {
+      transaction: async (work) => {
+        log.push("begin");
+        await work({
+          execute: async (...statement) => void log.push(statement),
+          query: async (sql) => {
+            if (sql === "bad") throw new Error("syntax error");
+            return [[1, null]];
+          },
+        });
+        log.push("commit");
+      },
+    };
+    const { open, ask } = await openClient({ database: adapter });
+    expect(open).toMatchObject({ database: null, appDatabase: true, migrations: [] });
+    const request = await ask({ kind: "transaction" });
+    const first = await take("step");
+    expect(first).toEqual({ type: "step", id: first.id, request });
+    await reply(first, step("write", false));
+    const second = await take("step");
+    expect(second.rows).toEqual([]);
+    await reply(second, step("read", true));
+    const third = await take("step");
+    expect(third.rows).toEqual([[1, null]]);
+    await reply(third);
+    expect(await take("answer")).toEqual({ type: "answer", request });
+    expect(log).toEqual(["begin", ["write", ["a"]], "commit"]);
+
+    // The engine hears why a statement failed, and says to roll back.
+    const failing = await ask({ kind: "transaction" });
+    await reply(await take("step"), step("bad", true));
+    const failed = await take("step");
+    expect(failed.error).toBe("syntax error");
+    await refuse(failed, "ez_sync: rolled back");
+    expect(await take("answer")).toMatchObject({
+      request: failing,
+      error: { message: "ez_sync: rolled back" },
+    });
+    expect(log).toHaveLength(4);
+  });
+
+  test("a client that opens it again closes the one before", async () => {
+    vi.stubGlobal("__DEV__", true);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const database: DatabaseAdapter = { transaction: async () => undefined };
+    await openClient({ database });
+    createSyncClient({ database, collections: [todos] });
+    await reply(await takeCall("close"));
+    await opened();
+    expect(warn.mock.calls[0]![0]).toContain("the app's database was opened again");
+    warn.mockRestore();
+    vi.stubGlobal("__DEV__", false);
+  });
 });

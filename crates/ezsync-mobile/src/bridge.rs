@@ -15,13 +15,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 use serde_json::Value;
 use tokio::sync::{mpsc, oneshot};
-use tokio::task::{spawn_local, LocalSet};
+use tokio::task::{spawn_local, JoinSet, LocalSet};
 
 use crate::adapter::{Checkpoint, PendingWrite, PullStream, PushBatch, PushFailure, ServerChange};
+use crate::database::{DatabaseAdapter, DatabaseSteps, SqlStep, SqlValue};
 use crate::engine::{open_engine, Engine};
 use crate::types::{
     Change, ChangeKind, CollectionConfig, Conflict, ConflictResolver, EngineConfig, EngineEvent,
-    EventListener, PullState, Resolution, Server, SyncError, TokenProvider, Write,
+    EventListener, PullState, Resolution, Server, SyncError, TableConfig, TokenProvider, Write,
 };
 
 /// Gets every message for the app's side, in order: return at once.
@@ -67,6 +68,7 @@ impl Bridge {
             folder: folder.into(),
             outbox: outbox.clone(),
             clients: HashMap::new(),
+            running: JoinSet::new(),
         };
         let thread = std::thread::Builder::new()
             .name("ezsync-bridge".into())
@@ -131,12 +133,28 @@ enum Incoming {
         request: u64,
         writes: Vec<String>,
     },
+    /// Ask for the next statement of a transaction that is running, or `null` to commit.
+    Step {
+        id: u64,
+        request: u64,
+        /// What the last one gave. Missing before the first one.
+        rows: Option<Vec<Vec<Value>>>,
+        /// Why the last one failed.
+        error: Option<String>,
+    },
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct OpenConfig {
     /// The file's name in the bridge's folder; in memory without one.
     database: Option<String>,
+    /// Whether everything is kept in the app's own database instead.
+    #[serde(default)]
+    app_database: bool,
+    /// SQL that creates and changes the tables.
+    #[serde(default)]
+    migrations: Vec<String>,
     collections: Vec<Collection>,
     servers: Vec<ServerConfig>,
     /// Whether the app decides conflicts.
@@ -147,6 +165,27 @@ struct OpenConfig {
 struct Collection {
     name: String,
     key: Vec<String>,
+    table: Option<Table>,
+}
+
+#[derive(Deserialize)]
+struct Table {
+    name: String,
+    #[serde(default)]
+    booleans: Vec<String>,
+    #[serde(default)]
+    json: Vec<String>,
+}
+
+impl From<Collection> for CollectionConfig {
+    fn from(Collection { name, key, table }: Collection) -> CollectionConfig {
+        let table = table.map(|table| TableConfig {
+            name: table.name,
+            booleans: table.booleans,
+            json: table.json,
+        });
+        CollectionConfig { name, key, table }
+    }
 }
 
 #[derive(Deserialize)]
@@ -179,6 +218,15 @@ enum Call {
     },
     All {
         collection: String,
+    },
+    Query {
+        sql: String,
+        arguments: Vec<Value>,
+    },
+    /// The same, with the values of each row by position.
+    QueryRows {
+        sql: String,
+        arguments: Vec<Value>,
     },
     PendingCount,
     RejectedIds,
@@ -432,6 +480,74 @@ enum Ask {
         client_id: String,
         events: Vec<WriteOut>,
     },
+    /// Run a transaction in the app's own database: its statements come as answers to `Step`.
+    Transaction,
+}
+
+/// A statement for the app's own database.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct StepOut {
+    sql: String,
+    arguments: Vec<Value>,
+    returns_rows: bool,
+}
+
+impl From<SqlStep> for StepOut {
+    fn from(step: SqlStep) -> StepOut {
+        let argument = |value| match value {
+            SqlValue::Null => Value::Null,
+            SqlValue::Integer { value } => value.into(),
+            SqlValue::Real { value } => value.into(),
+            SqlValue::Text { value } => value.into(),
+        };
+        StepOut {
+            sql: step.sql,
+            arguments: step.arguments.into_iter().map(argument).collect(),
+            returns_rows: step.returns_rows,
+        }
+    }
+}
+
+/// A value that the app's own database gave.
+fn sql_value(value: Value) -> Result<SqlValue, SyncError> {
+    match value {
+        Value::Null => Ok(SqlValue::Null),
+        Value::Bool(value) => Ok(SqlValue::Integer {
+            value: value.into(),
+        }),
+        Value::String(value) => Ok(SqlValue::Text { value }),
+        Value::Number(number) => Ok(match number.as_i64() {
+            Some(value) => SqlValue::Integer { value },
+            None => SqlValue::Real {
+                value: number.as_f64().unwrap_or_default(),
+            },
+        }),
+        Value::Array(_) | Value::Object(_) => Err(SyncError::new(
+            "ez_sync: a database adapter gives rows as arrays of strings, numbers and null",
+        )),
+    }
+}
+
+/// Takes what the last statement gave, and waits for the next one.
+async fn next_step(
+    steps: &DatabaseSteps,
+    rows: Option<Vec<Vec<Value>>>,
+    error: Option<String>,
+) -> Result<Option<SqlStep>, SyncError> {
+    if let Some(reason) = error {
+        steps.fail(reason);
+    } else if let Some(rows) = rows {
+        let rows = rows
+            .into_iter()
+            .map(|row| row.into_iter().map(sql_value).collect())
+            .collect::<Result<_, _>>();
+        match rows {
+            Ok(rows) => steps.answer(rows),
+            Err(error) => steps.fail(error.to_string()),
+        }
+    }
+    steps.next().await
 }
 
 fn kind_name(kind: ChangeKind) -> &'static str {
@@ -557,6 +673,18 @@ struct Pending {
     answer: Box<dyn FnOnce(Answer) + Send>,
     pull: Option<Arc<PullStream>>,
     push: Option<Arc<PushBatch>>,
+    steps: Option<Arc<DatabaseSteps>>,
+}
+
+impl Pending {
+    fn new(answer: impl FnOnce(Answer) + Send + 'static) -> Pending {
+        Pending {
+            answer: Box::new(answer),
+            pull: None,
+            push: None,
+            steps: None,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -623,15 +751,11 @@ impl Outbox {
         self: &Arc<Self>,
         client: &str,
         ask: Ask,
-        pull: Option<Arc<PullStream>>,
-        push: Option<Arc<PushBatch>>,
+        attach: impl FnOnce(&mut Pending),
     ) -> Answer {
         let (send, answer) = oneshot::channel();
-        let pending = Pending {
-            answer: Box::new(move |answer| drop(send.send(answer))),
-            pull,
-            push,
-        };
+        let mut pending = Pending::new(move |answer| drop(send.send(answer)));
+        attach(&mut pending);
         let _asked = self.ask(client, ask, pending);
         answer.await.unwrap_or_else(|_| Err(Failure::new(CLOSED)))
     }
@@ -681,11 +805,7 @@ impl ConflictResolver for App {
             remote: conflict.remote.into(),
             local: conflict.local.map(raw),
         };
-        let pending = Pending {
-            answer: Box::new(move |answer| drop(send.send(answer))),
-            pull: None,
-            push: None,
-        };
+        let pending = Pending::new(move |answer| drop(send.send(answer)));
         let _asked = self.outbox.ask(&self.client, ask, pending);
         let answer = answer.recv().map_err(|_| SyncError::new(CLOSED))??;
         match (answer.as_str(), answer.get("data")) {
@@ -707,7 +827,7 @@ impl TokenProvider for App {
         let ask = Ask::Token {
             server: self.server,
         };
-        match self.outbox.answer(&self.client, ask, None, None).await? {
+        match self.outbox.answer(&self.client, ask, |_| ()).await? {
             Value::String(token) => Ok(token),
             _ => Err(SyncError::new("ez_sync: the token is not a string")),
         }
@@ -727,7 +847,7 @@ impl crate::adapter::SyncAdapter for App {
                 .collect(),
         };
         self.outbox
-            .answer(&self.client, ask, Some(stream), None)
+            .answer(&self.client, ask, |pending| pending.pull = Some(stream))
             .await?;
         Ok(())
     }
@@ -739,7 +859,19 @@ impl crate::adapter::SyncAdapter for App {
             events: batch.writes().into_iter().map(WriteOut::from).collect(),
         };
         self.outbox
-            .answer(&self.client, ask, None, Some(batch))
+            .answer(&self.client, ask, |pending| pending.push = Some(batch))
+            .await?;
+        Ok(())
+    }
+}
+
+#[async_trait::async_trait]
+impl DatabaseAdapter for App {
+    async fn transaction(&self, steps: Arc<DatabaseSteps>) -> Result<(), SyncError> {
+        self.outbox
+            .answer(&self.client, Ask::Transaction, |pending| {
+                pending.steps = Some(steps);
+            })
             .await?;
         Ok(())
     }
@@ -749,8 +881,43 @@ impl crate::adapter::SyncAdapter for App {
 struct Host {
     folder: PathBuf,
     outbox: Arc<Outbox>,
-    /// The open clients by name, or why one could not be opened.
-    clients: HashMap<String, Result<Arc<Engine>, SyncError>>,
+    /// The calls to each client.
+    clients: HashMap<String, mpsc::UnboundedSender<(u64, Call)>>,
+    running: JoinSet<()>,
+}
+
+/// Opens a client and runs the calls to it, until it is closed. Not in the bridge's loop: it needs
+/// the messages that come after it to use the app's own database.
+async fn run_client(
+    id: u64,
+    app: App,
+    folder: PathBuf,
+    config: OpenConfig,
+    mut calls: mpsc::UnboundedReceiver<(u64, Call)>,
+) {
+    let outbox = app.outbox.clone();
+    let (engine, reply) = match open(app, folder, config).await {
+        Ok((engine, states)) => (Ok(engine), Ok(states)),
+        Err(error) => (Err(error.clone()), Err(error)),
+    };
+    outbox.reply(id, reply);
+    while let Some((id, call)) = calls.recv().await {
+        let engine = engine.clone();
+        let outbox = outbox.clone();
+        // Tasks start in the order they are made, and so do the engine's calls.
+        spawn_local(async move {
+            let result = match engine {
+                Ok(engine) => call.run(&engine).await,
+                // There is nothing to close.
+                Err(_) if matches!(call, Call::Close) => Ok(raw("null".into())),
+                Err(error) => Err(error),
+            };
+            outbox.reply(id, result);
+        });
+    }
+    if let Ok(engine) = engine {
+        engine.shutdown().await;
+    }
 }
 
 impl Host {
@@ -758,9 +925,8 @@ impl Host {
         while let Some(message) = messages.recv().await {
             self.receive(&message).await;
         }
-        for engine in self.clients.into_values().flatten() {
-            engine.shutdown().await;
-        }
+        self.clients.clear();
+        while self.running.join_next().await.is_some() {}
     }
 
     async fn receive(&mut self, message: &str) {
@@ -777,31 +943,30 @@ impl Host {
         };
         match incoming {
             Incoming::Open { id, client, config } => {
-                let opened = self.open(&client, config).await;
-                let (engine, reply) = match opened {
-                    Ok((engine, states)) => (Ok(engine), Ok(states)),
-                    Err(error) => (Err(error.clone()), Err(error)),
+                let app = App {
+                    client: client.clone(),
+                    server: 0,
+                    outbox: self.outbox.clone(),
                 };
-                self.clients.insert(client, engine);
-                self.outbox.reply(id, reply);
+                let (calls, inbox) = mpsc::unbounded_channel();
+                self.clients.insert(client, calls);
+                while self.running.try_join_next().is_some() {}
+                let folder = self.folder.clone();
+                self.running
+                    .spawn_local(run_client(id, app, folder, config, inbox));
             }
             Incoming::Call { id, client, call } => {
-                let engine = match call {
+                let calls = match call {
                     Call::Close => self.clients.remove(&client),
                     _ => self.clients.get(&client).cloned(),
                 };
-                let engine = engine.unwrap_or_else(|| Err(SyncError::new(CLOSED)));
-                let outbox = self.outbox.clone();
-                // Tasks start in the order they are made, and so do the engine's calls.
-                spawn_local(async move {
-                    let result = match engine {
-                        Ok(engine) => call.run(&engine).await,
-                        // There is nothing to close.
-                        Err(_) if matches!(call, Call::Close) => Ok(raw("null".into())),
-                        Err(error) => Err(error),
-                    };
-                    outbox.reply(id, result);
-                });
+                match calls {
+                    Some(calls) => drop(calls.send((id, call))),
+                    None if matches!(call, Call::Close) => {
+                        self.outbox.reply(id, Ok(raw("null".into())));
+                    }
+                    None => self.outbox.reply(id, Err(SyncError::new(CLOSED))),
+                }
             }
             Incoming::Answer {
                 request,
@@ -840,76 +1005,94 @@ impl Host {
                     outbox.reply(id, result.map(|()| raw("null".into())));
                 });
             }
-        }
-    }
-
-    /// Opens a client, and reads how far its collections were pulled before.
-    async fn open(
-        &self,
-        client: &str,
-        config: OpenConfig,
-    ) -> Result<(Arc<Engine>, Box<RawValue>), SyncError> {
-        let closing = std::mem::take(&mut *lock(&CLOSING));
-        for thread in closing {
-            let _ = thread.join();
-        }
-        let app = |server| {
-            Arc::new(App {
-                client: client.into(),
-                server,
-                outbox: self.outbox.clone(),
-            })
-        };
-        let path = config.database.map(|name| self.folder.join(name));
-        let names: Vec<String> = config
-            .collections
-            .iter()
-            .map(|collection| collection.name.clone())
-            .collect();
-        let collections = config.collections.into_iter();
-        let servers = config.servers.into_iter().enumerate();
-        let engine = open_engine(
-            EngineConfig {
-                path: path.map(|path| path.to_string_lossy().into_owned()),
-                collections: collections
-                    .map(|Collection { name, key }| CollectionConfig {
-                        name,
-                        key,
-                        table: None,
-                    })
-                    .collect(),
-                migrations: vec![],
-            },
-            app(0),
-            config.resolves.then(|| app(0) as Arc<dyn ConflictResolver>),
-            servers
-                .map(|(place, server)| match server {
-                    ServerConfig::DurableObject { collections, url } => Server::DurableObject {
-                        collections,
-                        url,
-                        tokens: app(place),
-                    },
-                    ServerConfig::Custom {
-                        collections,
-                        keeps_revisions,
-                    } => Server::Custom {
-                        collections,
-                        keeps_revisions,
-                        adapter: app(place),
-                    },
-                })
-                .collect(),
-            None,
-        )
-        .await?;
-        let mut states = BTreeMap::new();
-        for name in names {
-            if let Some(state) = engine.pull_state(name.clone()).await? {
-                states.insert(name, PullStateOut::from(state));
+            Incoming::Step {
+                id,
+                request,
+                rows,
+                error,
+            } => {
+                let requests = lock(&self.outbox.requests);
+                let pending = requests.pending.get(&request);
+                let steps = pending.and_then(|pending| pending.steps.clone());
+                drop(requests);
+                let outbox = self.outbox.clone();
+                spawn_local(async move {
+                    let result = match steps {
+                        Some(steps) => next_step(&steps, rows, error).await,
+                        None => Err(SyncError::new("ez_sync: the transaction has ended")),
+                    };
+                    let step = |step: Option<SqlStep>| {
+                        serde_json::value::to_raw_value(&step.map(StepOut::from))
+                            .expect("a step is JSON")
+                    };
+                    outbox.reply(id, result.map(step));
+                });
             }
         }
-        Ok((engine, serde_json::value::to_raw_value(&states)?))
     }
+}
+
+/// Opens a client, and reads how far its collections were pulled before.
+async fn open(
+    app: App,
+    folder: PathBuf,
+    config: OpenConfig,
+) -> Result<(Arc<Engine>, Box<RawValue>), SyncError> {
+    let closing = std::mem::take(&mut *lock(&CLOSING));
+    for thread in closing {
+        let _ = thread.join();
+    }
+    let app = |server| {
+        Arc::new(App {
+            server,
+            ..app.clone()
+        })
+    };
+    let path = config.database.map(|name| folder.join(name));
+    let names: Vec<String> = config
+        .collections
+        .iter()
+        .map(|collection| collection.name.clone())
+        .collect();
+    let collections = config.collections.into_iter();
+    let servers = config.servers.into_iter().enumerate();
+    let engine = open_engine(
+        EngineConfig {
+            path: path.map(|path| path.to_string_lossy().into_owned()),
+            collections: collections.map(Into::into).collect(),
+            migrations: config.migrations,
+        },
+        app(0),
+        config.resolves.then(|| app(0) as Arc<dyn ConflictResolver>),
+        servers
+            .map(|(place, server)| match server {
+                ServerConfig::DurableObject { collections, url } => Server::DurableObject {
+                    collections,
+                    url,
+                    tokens: app(place),
+                },
+                ServerConfig::Custom {
+                    collections,
+                    keeps_revisions,
+                } => Server::Custom {
+                    collections,
+                    keeps_revisions,
+                    adapter: app(place),
+                },
+            })
+            .collect(),
+        config
+            .app_database
+            .then(|| app(0) as Arc<dyn DatabaseAdapter>),
+    )
+    .await?;
+    let mut states = BTreeMap::new();
+    for name in names {
+        if let Some(state) = engine.pull_state(name.clone()).await? {
+            states.insert(name, PullStateOut::from(state));
+        }
+    }
+    Ok((engine, serde_json::value::to_raw_value(&states)?))
 }
 
 impl Call {
@@ -930,6 +1113,14 @@ impl Call {
                 return Ok(row.map_or_else(none, raw));
             }
             Call::All { collection } => return Ok(raw(engine.all(collection).await?)),
+            Call::Query { sql, arguments } => {
+                let arguments = Value::Array(arguments).to_string();
+                return Ok(raw(engine.query(sql, arguments).await?));
+            }
+            Call::QueryRows { sql, arguments } => {
+                let arguments = Value::Array(arguments).to_string();
+                return Ok(raw(engine.query_rows(sql, arguments).await?.rows));
+            }
             Call::PendingCount => return Ok(raw(engine.pending_count().await?.to_string())),
             Call::RejectedIds => {
                 return Ok(serde_json::value::to_raw_value(

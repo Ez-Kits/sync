@@ -8,6 +8,8 @@ import type {
   Incoming,
   Outgoing,
   Request,
+  Step,
+  StepResult,
 } from "./messages.ts";
 
 /** What a client does with what the engine sends it. */
@@ -23,6 +25,8 @@ export interface EngineRequest {
   deliver(delivery: Delivery): void;
   /** The server has these writes of a push. */
   accept(writes: string[]): Promise<void>;
+  /** The next statement of a transaction, or `null` to commit. Rejects to roll back. */
+  step(last: StepResult): Promise<Step | null>;
   /** Called once, when the request is over: answered, or not waited for any more. */
   onEnd: (() => void) | undefined;
 }
@@ -110,6 +114,7 @@ function ask(client: string, id: number, asked: Ask): void {
     accept: async (writes) => {
       await request({ type: "accept", request: id, writes });
     },
+    step: async (last) => (await request({ type: "step", request: id, ...last })) as Step | null,
     onEnd: undefined,
   };
   requests.set(id, engineRequest);

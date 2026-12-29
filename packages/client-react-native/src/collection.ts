@@ -1,23 +1,36 @@
 import type { Call } from "./messages.ts";
 import { isSame, LiveStore, type Store } from "./store.ts";
-import type { PullState, RowKey, SyncCollection } from "./types.ts";
+import type { CollectionTable, PullState, RowKey, SyncCollection } from "./types.ts";
 
 type CallEngine = (call: Call) => Promise<unknown>;
 
+export interface SyncCollectionOptions<Row extends object> {
+  /** The field of the primary key, or several for a composite key. Default: `id`. */
+  key?: (keyof Row & string) | readonly [keyof Row & string, ...(keyof Row & string)[]];
+  /**
+   * The table to keep the rows in, to query them with SQL. Create it with `migrations`. Without
+   * one, rows are kept as JSON, which needs no table.
+   */
+  table?: string | CollectionTable;
+}
+
 /**
- * Describe a synced collection: the type of its rows, its name on the server, and the fields of
- * its key if that is not `id`.
+ * Describe a synced collection: the type of its rows, and its name on the server.
  *
  * ```ts
- * const todos = syncCollection<Todo>("todos");
- * const members = syncCollection<Member>("members", ["groupId", "userId"]);
+ * const todos = syncCollection<Todo>("todos", { table: "todos" });
+ * const members = syncCollection<Member>("members", { key: ["groupId", "userId"] });
  * ```
  */
 export function syncCollection<Row extends object>(
   name: string,
-  key?: (keyof Row & string) | readonly [keyof Row & string, ...(keyof Row & string)[]],
+  { key, table }: SyncCollectionOptions<Row> = {},
 ): SyncCollection<Row> {
-  return { name, key: typeof key === "object" ? key : [key ?? "id"] };
+  return {
+    name,
+    key: typeof key === "object" ? key : [key ?? "id"],
+    table: typeof table === "string" ? { name: table } : table,
+  };
 }
 
 /** The key as the engine names records in changes. */

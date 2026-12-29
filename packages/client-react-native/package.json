@@ -26,6 +26,7 @@
   "sideEffects": false,
   "exports": {
     ".": "./dist/index.js",
+    "./drizzle": "./dist/drizzle.js",
     "./package.json": "./package.json"
   },
   "publishConfig": {
@@ -48,17 +49,26 @@
     "@testing-library/react": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
+    "@types/sql.js": "catalog:",
     "@typescript/native-preview": "catalog:",
+    "drizzle-orm": "catalog:",
     "jsdom": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "react-native": "0.89.1",
+    "sql.js": "catalog:",
     "typescript": "catalog:",
     "vite-plus": "catalog:"
   },
   "peerDependencies": {
+    "drizzle-orm": "catalog:",
     "react": "*",
     "react-native": ">=0.87"
+  },
+  "peerDependenciesMeta": {
+    "drizzle-orm": {
+      "optional": true
+    }
   },
   "codegenConfig": {
     "name": "EzSyncSpec",

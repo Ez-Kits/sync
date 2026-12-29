@@ -6,8 +6,19 @@ export interface SyncCollection<Row extends object> {
   readonly name: string;
   /** The fields of the primary key: one, or several for a composite key. */
   readonly key: readonly string[];
+  /** The table that holds its rows, to query them. */
+  readonly table?: CollectionTable;
   /** Only for TypeScript: the type of the rows. */
   readonly row?: Row;
+}
+
+/** A table with a column for each field to keep. */
+export interface CollectionTable {
+  readonly name: string;
+  /** Columns that hold `0` or `1` for a boolean, next to those declared as `BOOLEAN`. */
+  readonly booleans?: readonly string[];
+  /** Columns that hold a list or an object as JSON text, next to those declared as `JSON`. */
+  readonly json?: readonly string[];
 }
 
 /** A record's key: its value, or an object with the fields of a composite key. */
@@ -143,12 +154,41 @@ export interface Conflict {
  */
 export type Resolution = "local" | "remote" | { data: unknown };
 
+/** A value in SQLite, as a `DatabaseAdapter` binds and returns it. */
+export type SqlValue = string | number | null;
+
+/** An open transaction of the app's database. Placeholders in the SQL are `?1`, `?2` and so on. */
+export interface DatabaseTransaction {
+  /** Run a statement that returns no rows. */
+  execute(sql: string, args: SqlValue[]): Promise<void>;
+  /** Run a query. Each row has its values in the order of the query's columns. */
+  query(sql: string, args: SqlValue[]): Promise<SqlValue[][]>;
+}
+
+/**
+ * Keeps the client's data in the app's own SQLite database, opened with any library. Synced rows
+ * and the client's bookkeeping are written through that library, so its queries see every change.
+ * It needs SQLite 3.24 or newer.
+ */
+export interface DatabaseAdapter {
+  /**
+   * Run `work` in one transaction that can write. Commit when it resolves, and roll back and throw
+   * when it rejects. The client asks for one transaction at a time.
+   */
+  transaction(work: (transaction: DatabaseTransaction) => Promise<void>): Promise<void>;
+}
+
 export interface SyncClientConfig {
   /**
    * The database file's name, such as `app.db`, in the app's private storage. `null` keeps the
-   * data in memory.
+   * data in memory. A `DatabaseAdapter` keeps it in a database that the app opened itself.
    */
-  database: string | null;
+  database: string | null | DatabaseAdapter;
+  /**
+   * SQL that creates and changes the tables of the collections. Each one runs once per database,
+   * in order. Not with a `DatabaseAdapter`: that database is the app's to migrate.
+   */
+  migrations?: readonly string[];
   collections: readonly SyncCollection<any>[];
   /** Where to sync. A collection that none of them syncs stays on the device. */
   servers?: readonly (DurableObject | SyncAdapter)[];

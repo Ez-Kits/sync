@@ -1,7 +1,9 @@
 import * as sync from "@ez-kits/sync-client-react-native";
+import * as syncDrizzle from "@ez-kits/sync-client-react-native/drizzle";
+import { openDatabaseAsync } from "expo-sqlite";
 import { useEffect, useState } from "react";
 import { Text } from "react-native";
-import { runChecks } from "./checks";
+import { runChecks, runDatabaseChecks } from "./checks";
 import Todos from "./Todos";
 
 // Takes the place of the example's App.tsx, which is Todos.tsx here.
@@ -14,6 +16,7 @@ export default function App() {
 
   useEffect(() => {
     runChecks(sync)
+      .then(() => runDatabaseChecks(sync, syncDrizzle, (name) => openDatabaseAsync(name)))
       .then(() => setIsDone(true))
       .catch((error: Error) => report(`FAILED: ${error.message}\n${error.stack}`));
   }, []);

@@ -2,7 +2,7 @@
  * What the app and the engine send each other. The other end is
  * `crates/ezsync-mobile/src/bridge.rs`.
  */
-import type { ChangeEvent, SyncEvent } from "./types.ts";
+import type { ChangeEvent, CollectionTable, SqlValue, SyncEvent } from "./types.ts";
 
 export type LocalWrite =
   | { type: "insert" | "update"; collection: string; row: object }
@@ -13,12 +13,15 @@ export type Call =
   | { method: "write"; writes: LocalWrite[] }
   | { method: "get"; collection: string; key: unknown }
   | { method: "all"; collection: string }
+  | { method: "query" | "queryRows"; sql: string; arguments: readonly unknown[] }
   | { method: "pendingCount" | "rejectedIds" }
   | { method: "discard"; writeId: string };
 
 export interface OpenConfig {
   database: string | null;
-  collections: { name: string; key: readonly string[] }[];
+  appDatabase: boolean;
+  migrations: readonly string[];
+  collections: { name: string; key: readonly string[]; table?: CollectionTable }[];
   servers: (
     | { kind: "durableObject"; collections?: readonly string[]; url: string }
     | { kind: "custom"; collections?: readonly string[]; keepsRevisions: boolean }
@@ -44,11 +47,25 @@ export interface Failure {
   events?: readonly ChangeEvent[];
 }
 
+/** A statement of a transaction in the app's own database. */
+export interface Step {
+  sql: string;
+  arguments: SqlValue[];
+  returnsRows: boolean;
+}
+
+/** What the last statement gave. Nothing before the first one. */
+export interface StepResult {
+  rows?: SqlValue[][];
+  error?: string;
+}
+
 /** Messages that get a reply. */
 export type Request =
   | ({ type: "open"; client: string } & OpenConfig)
   | { type: "call"; client: string; call: Call }
-  | { type: "accept"; request: number; writes: string[] };
+  | { type: "accept"; request: number; writes: string[] }
+  | ({ type: "step"; request: number } & StepResult);
 
 export type Outgoing =
   | (Request & { id: number })
@@ -79,7 +96,8 @@ export type Ask =
       collections: string[];
       checkpoints: Record<string, string>;
     }
-  | { kind: "push"; server: number; clientId: string; events: ChangeEvent[] };
+  | { kind: "push"; server: number; clientId: string; events: ChangeEvent[] }
+  | { kind: "transaction" };
 
 export interface NativeChange {
   type: "create" | "update" | "delete";

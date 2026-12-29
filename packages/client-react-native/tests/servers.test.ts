@@ -13,7 +13,7 @@ import { opened, receive, reply, sent, settle, take } from "./native.ts";
 
 const collections = [
   syncCollection<{ id: string }>("todos"),
-  syncCollection<{ group: string; user: number }>("members", ["group", "user"]),
+  syncCollection<{ group: string; user: number }>("members", { key: ["group", "user"] }),
 ];
 
 async function openClient(config: Partial<SyncClientConfig>) {

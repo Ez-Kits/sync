@@ -68,13 +68,26 @@ renameSync(join(app, "App.tsx"), join(app, "Todos.tsx"));
 for (const file of ["App.tsx", "checks.ts"]) {
   const source = readFileSync(join(import.meta.dirname, file), "utf8");
   const packageName = "@ez-kits/sync-client-react-native";
-  writeFileSync(join(app, file), source.replaceAll("../src/index.ts", packageName));
+  const imports = { "../src/index.ts": packageName, "../src/drizzle.ts": `${packageName}/drizzle` };
+  writeFileSync(
+    join(app, file),
+    Object.entries(imports).reduce((text, [from, to]) => text.replaceAll(from, to), source),
+  );
 }
 
 const packed = join(app, "packed");
 run(join(import.meta.dirname, ".."), "vp", "pm", "pack", "--pack-destination", packed);
 const [tarball] = readdirSync(packed);
-run(app, "npm", "install", "--no-audit", "--no-fund", join(packed, tarball));
+// expo-sqlite is only for the checks of an app's own database.
+run(
+  app,
+  "npm",
+  "install",
+  "--no-audit",
+  "--no-fund",
+  join(packed, tarball),
+  "expo-sqlite@~58.0.20",
+);
 run(app, "npx", "tsc", "--noEmit");
 if (process.argv.includes("--bundle-only")) {
   run(app, "npx", "expo", "export", "--platform", platform);

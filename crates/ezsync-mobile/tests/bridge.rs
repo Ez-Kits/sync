@@ -311,3 +311,189 @@ fn asks_for_tokens_and_stops_waiting_when_closed() {
     bridge.send(open(Some("app.db"), json!([]), false));
     assert_eq!(messages.reply(0).get("error"), None);
 }
+
+fn todos_table() -> Value {
+    json!({
+        "type": "open", "id": 0, "client": "app", "database": null, "resolves": false,
+        "servers": [],
+        "collections": [{"name": "todos", "key": ["id"], "table": {"name": "todos", "booleans": ["done"], "json": ["tags"]}}],
+    })
+}
+
+const TODOS: &str = "CREATE TABLE todos (id TEXT PRIMARY KEY, title TEXT, done INTEGER, tags TEXT)";
+
+#[test]
+fn queries_tables() {
+    let folder = Folder::new("queries");
+    let (bridge, messages) = folder.bridge();
+    let mut open = todos_table();
+    open["migrations"] = json!([TODOS]);
+    bridge.send(open.to_string());
+    bridge.send(insert(
+        1,
+        json!({"id": "a", "title": "one", "done": true, "tags": ["x"]}),
+    ));
+    bridge.send(insert(2, json!({"id": "b", "title": "two", "done": false})));
+    let sql = "SELECT id, done, tags FROM todos WHERE done = ?";
+    bridge.send(call(
+        3,
+        json!({"method": "query", "sql": sql, "arguments": [true]}),
+    ));
+    bridge.send(call(
+        4,
+        json!({"method": "queryRows", "sql": sql, "arguments": [false]}),
+    ));
+    bridge.send(call(
+        5,
+        json!({"method": "query", "sql": "DELETE FROM todos", "arguments": []}),
+    ));
+    assert_eq!(messages.reply(0).get("error"), None);
+    assert_eq!(
+        messages.reply(3)["value"],
+        json!([{"id": "a", "done": 1, "tags": "[\"x\"]"}])
+    );
+    assert_eq!(messages.reply(4)["value"], json!([["b", 0, null]]));
+    assert!(messages.reply(5)["error"].is_string());
+    bridge.shutdown();
+}
+
+/// Runs the engine's transactions in a database of the app, until told to stop.
+struct AppDatabase {
+    bridge: Arc<Bridge>,
+    messages: Arc<Messages>,
+    database: rusqlite::Connection,
+    last: u64,
+}
+
+impl AppDatabase {
+    fn run(&self, step: &Value) -> rusqlite::Result<Vec<Vec<Value>>> {
+        use rusqlite::types::{Value as Sql, ValueRef};
+        let mut statement = self.database.prepare(step["sql"].as_str().unwrap())?;
+        let arguments = step["arguments"].as_array().unwrap().iter();
+        let arguments = arguments.map(|argument| match argument {
+            Value::Null => Sql::Null,
+            Value::String(text) => Sql::Text(text.clone()),
+            number => number
+                .as_i64()
+                .map_or_else(|| Sql::Real(number.as_f64().unwrap()), Sql::Integer),
+        });
+        let columns = statement.column_count();
+        let mut rows = statement.query(rusqlite::params_from_iter(arguments))?;
+        let mut found = Vec::new();
+        while let Some(row) = rows.next()? {
+            let value = |at| match row.get_ref_unwrap(at) {
+                ValueRef::Null => Value::Null,
+                ValueRef::Integer(value) => value.into(),
+                ValueRef::Real(value) => value.into(),
+                value => value.as_str().unwrap().into(),
+            };
+            found.push((0..columns).map(value).collect());
+        }
+        Ok(found)
+    }
+
+    /// One transaction. Returns why it was rolled back, if it was.
+    fn transaction(&mut self) -> Option<String> {
+        let request = self.messages.ask("transaction")["request"].clone();
+        self.database.execute_batch("BEGIN IMMEDIATE").unwrap();
+        let mut step = json!({"type": "step", "request": request});
+        let failed = loop {
+            self.last += 1;
+            step["id"] = self.last.into();
+            self.bridge.send(step.to_string());
+            let reply = self.messages.reply(self.last);
+            if let Some(error) = reply.get("error") {
+                break Some(error.as_str().unwrap().to_owned());
+            }
+            if reply["value"].is_null() {
+                break None;
+            }
+            step = match self.run(&reply["value"]) {
+                Ok(rows) => json!({"type": "step", "request": request, "rows": rows}),
+                Err(error) => {
+                    json!({"type": "step", "request": request, "error": error.to_string()})
+                }
+            };
+        };
+        let mut answer = json!({"type": "answer", "request": request});
+        if let Some(message) = &failed {
+            self.database.execute_batch("ROLLBACK").unwrap();
+            answer["error"] = json!({"message": message});
+        } else {
+            self.database.execute_batch("COMMIT").unwrap();
+        }
+        self.bridge.send(answer.to_string());
+        failed
+    }
+
+    /// Runs transactions until the call is answered.
+    fn until(&mut self, id: u64) -> Value {
+        loop {
+            let found = |message: &Value| {
+                message["ask"]["kind"] == "transaction"
+                    || (message["type"] == "reply" && message["id"] == id)
+            };
+            let message = self.messages.take(found);
+            if message["type"] == "reply" {
+                return message;
+            }
+            self.messages.0.lock().unwrap().insert(0, message);
+            self.transaction();
+        }
+    }
+}
+
+#[test]
+fn keeps_everything_in_the_apps_database() {
+    let folder = Folder::new("adapter");
+    let (bridge, messages) = folder.bridge();
+    let database = rusqlite::Connection::open_in_memory().unwrap();
+    database.execute_batch(TODOS).unwrap();
+    let mut app = AppDatabase {
+        bridge: bridge.clone(),
+        messages: messages.clone(),
+        database,
+        last: 1000,
+    };
+    let mut open = todos_table();
+    open["appDatabase"] = true.into();
+    bridge.send(open.to_string());
+    // Waits until the client is open, which takes messages of the app.
+    bridge.send(insert(
+        1,
+        json!({"id": "a", "title": "one", "done": true, "tags": ["x"]}),
+    ));
+    assert_eq!(app.until(0).get("error"), None);
+    assert_eq!(app.until(1).get("error"), None);
+    let sql = json!({"sql": "SELECT title, done, tags FROM todos", "arguments": []});
+    let rows = app.run(&sql).unwrap();
+    assert_eq!(rows, [[json!("one"), json!(1), json!("[\"x\"]")]]);
+    bridge.send(call(2, all()));
+    assert_eq!(app.until(2)["value"][0]["tags"], json!(["x"]));
+
+    // A statement that fails rolls everything back.
+    bridge.send(insert(3, json!({"id": "a", "title": "again"})));
+    app.database.execute_batch("DROP TABLE todos").unwrap();
+    assert!(app.until(3)["error"].is_string());
+
+    // Values that SQLite does not have.
+    app.database.execute_batch(TODOS).unwrap();
+    bridge.send(call(4, all()));
+    let request = messages.ask("transaction")["request"].clone();
+    let step = |id: u64, rows: Value| {
+        bridge
+            .send(json!({"type": "step", "id": id, "request": request, "rows": rows}).to_string());
+        messages.reply(id)
+    };
+    assert!(step(5, Value::Null)["value"]["sql"].is_string());
+    assert!(step(6, json!([[{"a": 1}]]))["error"].is_string());
+    bridge.send(
+        json!({"type": "answer", "request": request, "error": {"message": "rolled back"}})
+            .to_string(),
+    );
+    let error = messages.reply(4)["error"].as_str().unwrap().to_owned();
+    assert!(error.contains("rows as arrays"), "{error}");
+    let late = step(7, json!([]));
+    assert_eq!(late["error"], "ez_sync: the transaction has ended");
+    bridge.shutdown();
+}

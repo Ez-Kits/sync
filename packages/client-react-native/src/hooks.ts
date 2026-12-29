@@ -1,5 +1,5 @@
-import { useSyncExternalStore } from "react";
-import type { SyncClient } from "./client.ts";
+import { useMemo, useRef, useSyncExternalStore } from "react";
+import type { LiveQuery, SyncClient } from "./client.ts";
 import type { LiveResult } from "./store.ts";
 import type { PullState, RowKey, SyncCollection } from "./types.ts";
 
@@ -24,6 +24,35 @@ export function useRow<Row extends object>(
   key: RowKey<Row>,
 ): LiveResult<Row | undefined> {
   const live = client.collection(collection).liveRowOf(key);
+  return useSyncExternalStore(live.watch, live.get);
+}
+
+/**
+ * The result of a query, read again after each change to one of its `collections`. A row that did
+ * not change stays the same object if it is still at the same place.
+ *
+ * `deps` are the values that `query` uses from the component, as for `useEffect`: when one
+ * changes, the query starts over.
+ *
+ * ```tsx
+ * const { data = [] } = useLiveQuery(client, {
+ *   collections: [todos],
+ *   query: () => client.query<Todo>("SELECT * FROM todos WHERE listId = ?", [listId]),
+ *   deps: [listId],
+ * });
+ * ```
+ */
+export function useLiveQuery<Result>(
+  client: SyncClient,
+  { collections, query, deps = [] }: LiveQuery<Result> & { deps?: readonly unknown[] },
+): LiveResult<Result> {
+  const latest = useRef(query);
+  latest.current = query;
+  const names = collections?.map(({ name }) => name).join();
+  const live = useMemo(
+    () => client.liveStoreOf({ collections, query: (one) => latest.current(one) }),
+    [client, names, ...deps],
+  );
   return useSyncExternalStore(live.watch, live.get);
 }
 
