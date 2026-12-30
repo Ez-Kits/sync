@@ -175,6 +175,8 @@ const client = createSyncClient({ collections, dbAdapter, syncAdapter });
 client.startSync();
 ```
 
+Mobile apps connect to the same server: see [iOS](../guides/ios.md), [Android](../guides/android.md) and [React Native](../guides/react-native.md).
+
 `getToken` is called on every connect and every HTTP request, so return a fresh token each time (most auth SDKs cache and refresh for you). Create the client after sign-in; when the user changes, `dispose()` it and create a new one on a new storage `key`.
 
 **Token refresh on the open socket.** When the token passed in `expiresAt` runs out, the object answers the socket's next message with `unauthenticated`. The client calls `getToken()` and sends it in an `auth` message on the same socket, which the object checks with `authenticate`; nothing reconnects and nothing is pulled again. A socket that stays expired closes with `4001`, and the client reconnects with a fresh token.
