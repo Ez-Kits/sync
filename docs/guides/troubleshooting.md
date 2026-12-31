@@ -1,10 +1,10 @@
 ---
 title: Fix common problems
-description: Find an error message or a symptom, and what to do about it.
+description: Find an error message or a symptom of the web client, and what to do about it.
 demo: false
 ---
 
-Find your symptom or error name below.
+Find your symptom or error name below. This page is for the web client, which Electron and Tauri apps use too. For the other platforms, see [iOS](../ios/testing-and-troubleshooting.md), [Android](../android/testing-and-troubleshooting.md) and [React Native](../react-native/testing-and-troubleshooting.md).
 
 ## Errors
 
@@ -14,7 +14,7 @@ Find your symptom or error name below.
 
 ### `The Drizzle adapter is built for sqlite but the storage speaks postgres.` (or the reverse)
 
-The adapter and the storage use different SQL dialects. Use the `/sqlite` adapter with sql.js or SQLite WASM, and the `/pg` adapter with PGlite.
+The adapter and the storage use different SQL dialects. Use the `/sqlite` adapter with sql.js, SQLite WASM, wa-sqlite, better-sqlite3, Electron and Tauri, and the `/pg` adapter with PGlite.
 
 ### `CoordinationUnavailableError`
 
@@ -49,7 +49,7 @@ The database was deleted with `client.destroy()` or `dbStorage.destroy()`, maybe
 
 ### `PendingWritesError`
 
-`client.destroy()` refused to delete writes that were not pushed yet. Wait for them with `waitForPushed()`, or pass `ifPendingWrites: "discard"` once the user agreed to lose them.
+`client.destroy()` did not delete the database, because it holds writes that were not pushed yet. Wait for them with `waitForPushed()`, or pass `ifPendingWrites: "discard"` once the user agreed to lose them.
 
 ### `Primary field not found`
 
@@ -73,7 +73,15 @@ A Firebase collection config for a composite key has no `deserializeDeleteId`. A
 
 ### `no such table: todos` (or `relation "todos" does not exist`)
 
-Your table was never created. Ez Sync does not create application tables. Add a `CREATE TABLE IF NOT EXISTS` to the migrations you run in the storage worker; see [Create your tables](database-schema.md).
+Your table was never created. Ez Sync does not create application tables. Add a `CREATE TABLE` to the migrations you run in the storage worker; see [Create your tables](database-schema.md).
+
+### `document is not defined`, `Worker is not defined` or a missing `indexedDB`
+
+The client was created on a server, for example while Next.js rendered the page. Load it in the browser only. See [Next.js and server rendering](server-rendering.md).
+
+### `FOREIGN KEY constraint failed` during a pull
+
+A synced table has a foreign key to another synced table, and a row arrived before the one it points to. Leave foreign keys out of the local tables. See [Create your tables](database-schema.md#no-foreign-keys-between-synced-tables).
 
 ## Behaviour
 
@@ -84,8 +92,8 @@ Check, in order:
 1. `client.startSync()` was called.
 2. The status (`client.subscribeStatus`) is `syncing` in the leader tab, or `idle` in followers. `offline` means the browser thinks it is offline. `error` holds the cause.
 3. The writes go through `client.collections.*`. Writes made with the ORM directly are not synced.
-4. `onPushRejected` is not reporting refusals (security rules, signed-out user). See [Handle refused writes](rejected-writes.md).
-5. A sync adapter is configured for that collection.
+4. `onPushRejected` is not reporting rejections (security rules, signed-out user). See [Handle rejected writes](rejected-writes.md).
+5. A sync adapter is configured for that collection, and was when the write was made. Writes from before are not sent: see [Quick start](../getting-started/quick-start.md#step-7%3A-sync-with-firestore).
 
 ### Remote changes do not appear
 
@@ -115,7 +123,8 @@ sql.js saves the **whole** database to IndexedDB after every commit, which costs
 ### The `.wasm` file fails to load
 
 - sql.js: pass `wasmUrl` to `openSqlJsEngine` (with Vite: `import wasmUrl from "sql.js/dist/sql-wasm.wasm?url"`).
-- SQLite WASM and PGlite with Vite: add the package to `optimizeDeps.exclude` in `vite.config.ts`.
+- SQLite WASM, wa-sqlite and PGlite with Vite: add `@sqlite.org/sqlite-wasm`, `@journeyapps/wa-sqlite` or `@electric-sql/pglite` to `optimizeDeps.exclude` in `vite.config.ts`.
+- better-sqlite3, Electron and Tauri use native SQLite, and have no `.wasm` file for the database.
 
 ### The database failed to open
 
@@ -135,7 +144,7 @@ The storage worker script itself failed to load, for example because an import i
 
 - the worker file path in `new URL("./worker.ts", import.meta.url)` is right, relative to the file that contains it;
 - the worker imports the engine from the `/worker` entry point (`@ez-kits/sync-client-storage-sqljs/worker`, ...) and the package is installed;
-- for SQLite WASM and PGlite with Vite, the package is in `optimizeDeps.exclude`.
+- for SQLite WASM, wa-sqlite and PGlite with Vite, the package is in `optimizeDeps.exclude`.
 
 ### Reset everything during development
 

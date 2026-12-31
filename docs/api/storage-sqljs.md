@@ -30,8 +30,8 @@ function createSqlJsDBStorage(options: SqlJsDBStorageOptions): DBStorage;
 | `worker`               | `() => Worker`       | required    | Starts your worker module, which calls `startDBStorageWorker(... openSqlJsEngine ...)`. |
 | `key`                  | `string`             | `"default"` | Tabs with the same key share the database.                                              |
 | `engineOptions`        | `SqlJsEngineOptions` | `{}`        | Sent to the worker.                                                                     |
-| `requestTimeoutMs`     | `number`             | `10000`     | See [`createWorkerDBStorage`](core.md#createworkerdbstorage).             |
-| `transactionTimeoutMs` | `number`             | `10000`     | See [`createWorkerDBStorage`](core.md#createworkerdbstorage).             |
+| `requestTimeoutMs`     | `number`             | `10000`     | See [`createWorkerDBStorage`](storage.md#createworkerdbstorage).             |
+| `transactionTimeoutMs` | `number`             | `10000`     | See [`createWorkerDBStorage`](storage.md#createworkerdbstorage).             |
 
 ### `SqlJsEngineOptions`
 
@@ -53,7 +53,7 @@ Opens sql.js, restoring the last snapshot from IndexedDB when `indexedDBName` is
 | `sqlJs`            | `SqlJsStatic \| Promise<SqlJsStatic>` | A loaded sql.js module (for example a custom build). Default: `initSqlJs(sqlJsConfig(wasmUrl))`. |
 | `indexedDBFactory` | `IDBFactory`                          | Default: `globalThis.indexedDB`. Useful with `fake-indexeddb` in tests.                          |
 
-Returns a `SqlJsEngine`: a [`DBEngine`](core.md#dbengine-and-related-types) with `database`, the underlying sql.js `Database`.
+Returns a `SqlJsEngine`: a [`DBEngine`](storage.md#dbengine-and-related-types) with `database`, the underlying sql.js `Database`.
 
 Behaviour:
 

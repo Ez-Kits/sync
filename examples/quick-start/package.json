@@ -1,0 +1,23 @@
+{
+  "name": "@ez-kits/example-quick-start",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@ez-kits/sync-client-core": "latest",
+    "@ez-kits/sync-client-drizzle-adapter": "latest",
+    "@ez-kits/sync-client-storage-sqljs": "latest",
+    "drizzle-orm": "1.0.0-rc.5",
+    "sql.js": "^1.14.1"
+  },
+  "devDependencies": {
+    "@types/sql.js": "^1.4.11",
+    "typescript": "~7.1.2",
+    "vite": "^8.4.5"
+  }
+}

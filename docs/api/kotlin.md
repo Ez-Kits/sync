@@ -8,7 +8,7 @@ val client = SyncClient.open(context, "app.db", listOf(todos), listOf(server))
 client.start()
 ```
 
-Guide: [Android](../guides/android.md).
+New here? Start with the [Android quick start](../guides/android.md).
 
 ## `syncCollection`
 
@@ -33,7 +33,7 @@ A `SyncServer` is a `DurableObject` or a [`SyncAdapter`](#syncadapter). One serv
 
 ## `SyncAdapter`
 
-An interface for a server of your own. See [Sync with your own server](../guides/android.md#sync-with-your-own-server).
+An interface for a server of your own. See [Sync with your own server](../android/own-server.md).
 
 | Member           | Meaning                                                                                       |
 | ---------------- | --------------------------------------------------------------------------------------------- |
@@ -59,7 +59,7 @@ A `PushBatch` has the `writes`, the `clientId` of this device's database, and `a
 
 ## `DatabaseAdapter`
 
-An interface for your own SQLite database, version 3.24 or newer. See [Keep the data in your own database](../guides/android.md#keep-the-data-in-your-own-database).
+An interface for your own SQLite database, version 3.24 or newer. See [Keep the data in your own database](../android/own-database.md).
 
 `transaction(work)` runs `work` in one transaction that can write, commits when it returns, and rolls back when it throws. `work` takes a `DatabaseTransaction` of yours:
 
@@ -102,9 +102,9 @@ A key is a `String` or a `Long`. For a composite key, `get` and `deleteByKey` ta
 | Member             | What it does                                                               |
 | ------------------ | -------------------------------------------------------------------------- |
 | `pendingWrites`    | How many writes the server does not have, now and after each change.       |
-| `rejectedWrites()` | The ids of the writes that the server refused since the client was opened. |
-| `retryRejected()`  | Sends the refused writes again.                                            |
-| `discard(writeId)` | Drops a refused write. The row on the device keeps its value.              |
+| `rejectedWrites()` | The ids of the writes that the server rejected since the client was opened. |
+| `retryRejected()`  | Sends the rejected writes again.                                            |
+| `discard(writeId)` | Drops a rejected write. The row on the device keeps its value.              |
 
 ## `SyncEvent`
 
@@ -114,7 +114,7 @@ A key is a `String` or a `Long`. For a composite key, `get` and `deleteByKey` ta
 | `RemoteChanges(changes)`                     | Changes from the server were saved.               |
 | `Synced`                                     | The server took writes, or sent changes.          |
 | `Failed(reason)`                             | Syncing failed. The client tries again by itself. |
-| `WriteRejected(writeId, collection, reason)` | The server refused a write for good.              |
+| `WriteRejected(writeId, collection, reason)` | The server rejected a write for good.              |
 
 A `Change` has the `collection`, `recordId`, `kind` (`CREATE`, `UPDATE` or `DELETE`) and `data`. `change.row(todos)` gives you the row, or `null` for a deleted one.
 

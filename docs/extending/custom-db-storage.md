@@ -4,7 +4,7 @@ description: Write a DB storage for an engine that is not included.
 buildsOn: [getting-started/quick-start]
 ---
 
-Want to run Ez Sync on a database engine it does not ship with, such as `node:sqlite` or a native SQLite in Electron? You almost never need to write a whole `DBStorage`. Write a small **DB engine** instead, and let Ez Sync's built-in storage handle transactions, tabs and leader election for you.
+Want to run Ez Sync on a database engine it does not ship with, such as `node:sqlite`, or SQLite in a build of your own with an extension that you need? You almost never need to write a whole `DBStorage`. Write a small **DB engine** instead, and let Ez Sync's built-in storage handle transactions, tabs and leader election for you.
 
 | You write... | Ez Sync gives you...                                                                                        |
 | ------------ | ---------------------------------------------------------------------------------------------------------- |
@@ -201,7 +201,7 @@ Your engine needs **no** multi-tab support of its own. It only has to tolerate b
 
 Only do this if the built-in coordination does not fit, for example an engine that is already shared by every context (a database in a `SharedWorker` you control, or a server-side database). Even then, `createLocalDBStorage({ dialect, open })` around your engine is often enough, since it adds the transaction scheduling for you.
 
-If you do implement it, every rule of the [`DBStorage` interface](../api/core.md#dbstorage) applies:
+If you do implement it, every rule of the [`DBStorage` interface](../api/storage.md#dbstorage) applies:
 
 - `dialect`, `key` and `role` (`"leader"` when this context may sync).
 - `ready` resolves once queries can run, and rejects if they never will.

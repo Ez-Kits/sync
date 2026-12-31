@@ -4,7 +4,7 @@ description: Run without a worker, in scripts and unit tests.
 buildsOn: [getting-started/quick-start]
 ---
 
-In the browser, the database runs in a worker shared by all tabs. In Node.js scripts, unit tests, Electron main processes or any single-context app, you can skip the worker and run the engine **in the current context** with `createLocalDBStorage`. Everything else (DB adapter, sync client, sync adapter) stays the same.
+In the browser, the database runs in a worker shared by all tabs. In Node.js scripts, unit tests or any other app with a single context, you can skip the worker and run the engine **in the current context** with `createLocalDBStorage`. Everything else (DB adapter, sync client, sync adapter) stays the same.
 
 ## `createLocalDBStorage`
 
@@ -41,7 +41,7 @@ const dbStorage = createLocalDBStorage({
 
 ## Keep the data in a file
 
-In a script, a server or Electron's main process, use `@ez-kits/sync-client-storage-better-sqlite3`. It keeps the database in a normal SQLite file and calls `createLocalDBStorage` for you:
+In a script or a server, use `@ez-kits/sync-client-storage-better-sqlite3`. It keeps the database in a normal SQLite file and calls `createLocalDBStorage` for you:
 
 ```ts
 import { createSyncClient } from "@ez-kits/sync-client-core";
@@ -56,7 +56,7 @@ const dbAdapter = createDrizzleSqliteDBAdapter({ dbStorage, collections });
 export const client = createSyncClient({ collections, dbAdapter });
 ```
 
-Open the file from one process at a time. Every option is in the [API reference](../api/storage-better-sqlite3.md).
+Open the file from one process at a time. For the windows of an Electron app, use the [Electron package](electron.md) instead, which shares one database between them. Every option is in the [API reference](../api/storage-better-sqlite3.md).
 
 ## A unit test
 

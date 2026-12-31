@@ -4,7 +4,7 @@ description: Share one native database between the windows of a desktop app.
 demo: false
 ---
 
-In an Electron app, EzSync runs in your windows as it does in browser tabs. The database is a native SQLite file that the main process opens and every window shares.
+In an Electron app, Ez Sync runs in your windows as it does in browser tabs. The database is a native SQLite file that the main process opens and every window shares.
 
 You need Electron 40 or newer.
 

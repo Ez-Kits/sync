@@ -4,7 +4,7 @@ description: Keep the data of a Tauri app in a native SQLite file.
 demo: false
 ---
 
-In a [Tauri](https://tauri.app) 2 app, EzSync runs in your windows as it does in browser tabs. The database is a native SQLite file that a [Tauri plugin](https://v2.tauri.app/develop/plugins/) opens and every window shares.
+In a [Tauri](https://tauri.app) 2 app, Ez Sync runs in your windows as it does in browser tabs. The database is a native SQLite file that a [Tauri plugin](https://v2.tauri.app/develop/plugins/) opens and every window shares.
 
 This is for desktop apps on Windows, macOS and Linux. Tauri's mobile targets are not tested yet.
 
@@ -85,7 +85,7 @@ Databases are in the app's data folder. Pick another one when you register the p
 .plugin(tauri_plugin_ezsync::Builder::new().directory(path).build())
 ```
 
-A page passes only a file name. The plugin refuses anything that points outside this folder.
+A page passes only a file name. The plugin rejects anything that points outside this folder.
 
 ## Good to know
 
@@ -93,6 +93,6 @@ A page passes only a file name. The plugin refuses anything that points outside 
 - **No window, no sync.** To keep syncing in the background, keep a hidden window. macOS can pause pages that are not visible; set [`backgroundThrottling`](https://v2.tauri.app/reference/config/) to `"disabled"` for that window.
 - **One instance of the app.** A second instance would open the same file without knowing about the first, so add the [single instance plugin](https://v2.tauri.app/plugin/single-instance/).
 - **Large blobs are slow**, because every value travels between the page and Rust as JSON. Keep big files outside the database.
-- **The official SQL plugin** can be used in the same app for other databases. Do not open EzSync's file with it.
+- **The official SQL plugin** can be used in the same app for other databases. Do not open Ez Sync's file with it.
 
 See the [example app](https://github.com/Ez-Kits/sync/tree/main/examples/client-storage-tauri) and the [API reference](../api/storage-tauri.md).

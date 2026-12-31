@@ -37,7 +37,7 @@ export function startServer(baseUrl = "https://api.example.com") {
     /** Fails this many pushes, as a bad connection does. */
     failures: 0,
     /** Says no to a write, as security rules would. */
-    refuses: (_event: PushedEvent) => false,
+    rejects: (_event: PushedEvent) => false,
     requests: 0,
     rows: (name = "todos") =>
       [...table(name).values()].filter((row) => !row.deleted).map((row) => row.data!),
@@ -75,7 +75,7 @@ export function startServer(baseUrl = "https://api.example.com") {
       return answer(503);
     }
     const { events } = JSON.parse(String(init!.body)) as { events: PushedEvent[] };
-    if (events.some(server.refuses)) return answer(403);
+    if (events.some(server.rejects)) return answer(403);
     for (const event of events) {
       if (saved.has(event.eventId)) continue;
       saved.add(event.eventId);

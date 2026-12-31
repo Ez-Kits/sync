@@ -22,7 +22,7 @@ Guide: [Set up PGlite](../guides/storage-engines.md#pglite).
 function createPGliteDBStorage(options: PGliteDBStorageOptions): DBStorage;
 ```
 
-`createWorkerDBStorage` with `dialect: "postgres"`. Takes `worker`, `key`, `engineOptions`, `requestTimeoutMs` and `transactionTimeoutMs`, like [`createWorkerDBStorage`](core.md#createworkerdbstorage).
+`createWorkerDBStorage` with `dialect: "postgres"`. Takes `worker`, `key`, `engineOptions`, `requestTimeoutMs` and `transactionTimeoutMs`, like [`createWorkerDBStorage`](storage.md#createworkerdbstorage).
 
 ### `PGliteEngineOptions`
 

@@ -15,7 +15,7 @@ const client = createSyncClient({
 client.start();
 ```
 
-Guide: [React Native](../guides/react-native.md).
+New here? Start with the [React Native quick start](../guides/react-native.md).
 
 ## `syncCollection`
 
@@ -119,9 +119,9 @@ The options of `useLiveQuery`:
 | `subscribe(listener)`                 | Calls `listener` with each [`SyncEvent`](#syncevent). Returns a function that stops it. |
 | `pendingWrites()`                     | How many writes the server does not have.                                               |
 | `observePendingWrites(onCount, onError)` | The same, now and after each change. Returns a function that stops it.               |
-| `rejectedWrites()`                    | The ids of the writes that the server refused since the client was opened.              |
-| `retryRejected()`                     | Sends the refused writes again.                                                         |
-| `discard(writeId)`                    | Drops a refused write. The row on the device keeps its value.                           |
+| `rejectedWrites()`                    | The ids of the writes that the server rejected since the client was opened.              |
+| `retryRejected()`                     | Sends the rejected writes again.                                                         |
+| `discard(writeId)`                    | Drops a rejected write. The row on the device keeps its value.                           |
 | `close()`                             | Stops syncing and closes the file.                                                      |
 
 ## `CollectionClient`
@@ -147,7 +147,7 @@ A key is a string or a number. For a composite key, it is an object with its fie
 | `remoteChanges` | `changes`                         | Changes from the server were saved.               |
 | `synced`        |                                   | The server took writes, or sent changes.          |
 | `failed`        | `reason`                          | Syncing failed. The client tries again by itself. |
-| `writeRejected` | `writeId`, `collection`, `reason` | The server refused a write for good.              |
+| `writeRejected` | `writeId`, `collection`, `reason` | The server rejected a write for good.              |
 
 A `Change` has the `type` (`"create"`, `"update"` or `"delete"`), `collection`, `recordId` and `data`.
 

@@ -22,7 +22,7 @@ Guide: [Set up wa-sqlite](../guides/storage-engines.md#wa-sqlite).
 function createWaSqliteDBStorage(options: WaSqliteDBStorageOptions): DBStorage;
 ```
 
-`createWorkerDBStorage` with `dialect: "sqlite"`. Takes `worker`, `key`, `engineOptions`, `requestTimeoutMs` and `transactionTimeoutMs`, like [`createWorkerDBStorage`](core.md#createworkerdbstorage).
+`createWorkerDBStorage` with `dialect: "sqlite"`. Takes `worker`, `key`, `engineOptions`, `requestTimeoutMs` and `transactionTimeoutMs`, like [`createWorkerDBStorage`](storage.md#createworkerdbstorage).
 
 ### `WaSqliteEngineOptions`
 

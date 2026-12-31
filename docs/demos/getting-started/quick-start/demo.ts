@@ -1,29 +1,31 @@
-import { defineDemo, make, pretend } from "ez-demo";
+import { defineDemo, make } from "ez-demo";
+
+/** The body of the guide's index.html. */
+function page() {
+  const form = make("form", "row");
+  form.id = "add";
+  const input = make("input", "") as HTMLInputElement;
+  input.name = "title";
+  input.placeholder = "New todo";
+  input.required = true;
+  input.setAttribute("aria-label", "New todo");
+  const button = make("button", "");
+  button.textContent = "Add";
+  form.append(input, button);
+  const list = make("ul", "todos");
+  list.id = "todos";
+  return [form, list];
+}
 
 export default defineDemo({
   fresh: true,
   tabs: [
     {
-      title: "TypeScript",
+      title: "Todo list",
       hint: "Add a few todos, then reload. They are still there, saved in this browser.",
       async run(stage) {
-        const add = stage.button("Add", () => {});
-        add.id = "add";
-        stage.add(make("ul", "todos")).id = "app";
+        for (const part of page()) stage.add(part);
         await import("./step-6-use-it/src/main");
-        stage.button("Reload the demo", () => location.reload());
-      },
-    },
-    {
-      title: "React",
-      hint: "The same database, now in a React app. Add a few todos, then reload.",
-      async run(stage) {
-        const { todosCollection, dbAdapter } = await import(
-          "./step-5-collections-db-adapter-and-sync-client/src/sync"
-        );
-        pretend({ todosCollection, dbAdapter });
-        const { App } = await import("./using-react-instead/src/App");
-        stage.mount(App, "block");
         stage.button("Reload the demo", () => location.reload());
       },
     },

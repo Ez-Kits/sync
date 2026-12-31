@@ -8,7 +8,7 @@ let client = try await SyncClient.open(.file("app.db"), collections: [Todo.self]
 client.start()
 ```
 
-Guide: [iOS](../guides/ios.md).
+New here? Start with the [iOS quick start](../guides/ios.md).
 
 ## `SyncRecord`
 
@@ -22,7 +22,7 @@ A protocol for the type of a collection's rows. It adds to `Codable` and `Sendab
 
 A property that is `nil` is saved as `null`.
 
-A `SyncTable` is a table's name, such as `"todos"`. `SyncTable("todos", booleans: ["done"], json: ["tags"])` also names the columns that hold a `Bool` as `0` or `1`, and arrays or nested values as JSON. Columns declared as `BOOLEAN` or `JSON` need no mention.
+A `SyncTable` is a table's name, such as `"todos"`. `SyncTable("todos", booleans: ["completed"], json: ["tags"])` also names the columns that hold a `Bool` as `0` or `1`, and arrays or nested values as JSON. Columns declared as `BOOLEAN` or `JSON` need no mention.
 
 ## `SyncClient.open`
 
@@ -42,7 +42,7 @@ A `SyncServer` is a `DurableObject` or a [`SyncAdapter`](#syncadapter). One serv
 
 ## `SyncAdapter`
 
-A protocol for a server of your own. See [Sync with your own server](../guides/ios.md#sync-with-your-own-server).
+A protocol for a server of your own. See [Sync with your own server](../ios/own-server.md).
 
 | Member           | Meaning                                                                                       |
 | ---------------- | --------------------------------------------------------------------------------------------- |
@@ -68,7 +68,7 @@ A `PushBatch` has the `writes`, the `clientID` of this device's database, and `a
 
 ## `DatabaseAdapter`
 
-A protocol for your own SQLite database, version 3.24 or newer. See [Keep the data in your own database](../guides/ios.md#keep-the-data-in-your-own-database).
+A protocol for your own SQLite database, version 3.24 or newer. See [Keep the data in your own database](../ios/own-database.md).
 
 `transaction(_ work:)` runs `work` in one transaction that can write, commits when it returns, and rolls back when it throws. `work` blocks its thread, so run it on your library's queue. It takes a `DatabaseTransaction` of yours:
 
@@ -110,9 +110,9 @@ For a composite key, `key` is an `Encodable` value with the key's fields.
 | Member              | What it does                                                                          |
 | ------------------- | ------------------------------------------------------------------------------------- |
 | `pendingWrites`     | How many writes the server does not have, now and after each change.                  |
-| `rejectedWrites()`  | The ids of the writes that the server refused since the client was opened.            |
-| `retryRejected()`   | Sends the refused writes again.                                                       |
-| `discard(_:)`       | Drops a refused write. The row on the device keeps its value.                         |
+| `rejectedWrites()`  | The ids of the writes that the server rejected since the client was opened.            |
+| `retryRejected()`   | Sends the rejected writes again.                                                       |
+| `discard(_:)`       | Drops a rejected write. The row on the device keeps its value.                         |
 
 ## `SyncEvent`
 
@@ -122,7 +122,7 @@ For a composite key, `key` is an `Encodable` value with the key's fields.
 | `.remoteChanges([Change])`                   | Changes from the server were saved.                                           |
 | `.synced`                                    | The server took writes, or sent changes.                                      |
 | `.failed(reason:)`                           | Syncing failed. The client tries again by itself.                             |
-| `.writeRejected(writeID:collection:reason:)` | The server refused a write for good.                                          |
+| `.writeRejected(writeID:collection:reason:)` | The server rejected a write for good.                                          |
 
 A `Change` has the `collection`, `recordID`, `kind` (`.create`, `.update` or `.delete`) and `json`. `change.row(Todo.self)` gives you the row, or `nil` for a deleted one.
 

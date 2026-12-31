@@ -1,9 +1,19 @@
 {
   "name": "Sync",
-  "description": "A local-first sync engine: your app works offline and syncs with your backend.",
+  "description": "A local-first sync engine for the web, Electron, Tauri, iOS, Android and React Native. Your app works offline and syncs with your backend.",
   "home": {
     "headline": "A sync engine for apps that work offline",
     "highlights": [
+      {
+        "title": "One engine, every platform",
+        "text": "Browsers, Electron, Tauri, iOS, Android and React Native, with a quick start for each.",
+        "page": "getting-started/platforms"
+      },
+      {
+        "title": "Your backend",
+        "text": "Firestore, the Realtime Database, Cloudflare Durable Objects or a server of your own.",
+        "page": "backends/overview"
+      },
       {
         "title": "Live queries in React",
         "text": "A hook that runs your query again when the data changes, in every tab.",
@@ -15,19 +25,9 @@
         "page": "guides/collections-and-writes"
       },
       {
-        "title": "Rows before the rest",
-        "text": "Show the first rows of a large download while the others are on their way.",
-        "page": "guides/syncing"
-      },
-      {
-        "title": "Your tables, your migrations",
-        "text": "Create tables with plain SQL, and change them in later versions.",
-        "page": "guides/database-schema"
-      },
-      {
-        "title": "Tests without a browser",
-        "text": "Run the same client in Node.js, with a database in memory.",
-        "page": "guides/node-and-tests"
+        "title": "You decide conflicts",
+        "text": "Last write wins, merged fields, or a function of your own.",
+        "page": "guides/conflict-resolution"
       },
       {
         "title": "Replace any part",
@@ -44,47 +44,106 @@
   ],
   "sidebar": [
     {
-      "title": "Get started",
+      "title": "Start here",
       "pages": [
         "getting-started/introduction",
-        "getting-started/installation",
-        "getting-started/quick-start",
+        "getting-started/when-to-use",
+        "getting-started/platforms",
         "getting-started/concepts",
         "getting-started/ai-agents"
       ]
     },
     {
-      "title": "Guides",
+      "title": "Web: start",
       "pages": [
+        "getting-started/installation",
+        "getting-started/quick-start",
+        "getting-started/quick-start-react"
+      ]
+    },
+    {
+      "title": "Web: guides",
+      "pages": [
+        "guides/database-schema",
         "guides/collections-and-writes",
         "guides/reading-data",
         "guides/react",
-        "guides/electron",
-        "guides/tauri",
-        "guides/ios",
-        "guides/android",
-        "guides/react-native",
-        "guides/database-schema",
-        "guides/storage-engines",
+        "guides/other-frameworks",
+        "guides/server-rendering",
         "guides/syncing",
+        "guides/accounts",
         "guides/conflict-resolution",
+        "guides/revisions",
         "guides/rejected-writes",
+        "guides/storage-engines",
         "guides/node-and-tests",
         "guides/troubleshooting",
         "guides/upgrading"
       ]
     },
     {
-      "title": "Backends",
+      "title": "Desktop",
       "pages": [
-        "backends/firestore",
-        "backends/realtime-database",
-        "backends/durable-objects",
-        "backends/custom"
+        "guides/electron",
+        "guides/tauri"
       ]
     },
     {
-      "title": "Extend",
+      "title": "iOS",
+      "pages": [
+        "guides/ios",
+        "ios/reading-data",
+        "ios/tables-and-sql",
+        "ios/saving-data",
+        "ios/conflicts-and-rejected-writes",
+        "ios/accounts",
+        "ios/own-server",
+        "ios/own-database",
+        "ios/testing-and-troubleshooting"
+      ]
+    },
+    {
+      "title": "Android",
+      "pages": [
+        "guides/android",
+        "android/reading-data",
+        "android/tables-and-sql",
+        "android/saving-data",
+        "android/conflicts-and-rejected-writes",
+        "android/accounts",
+        "android/own-server",
+        "android/own-database",
+        "android/testing-and-troubleshooting"
+      ]
+    },
+    {
+      "title": "React Native",
+      "pages": [
+        "guides/react-native",
+        "react-native/reading-data",
+        "react-native/tables-and-sql",
+        "react-native/drizzle",
+        "react-native/saving-data",
+        "react-native/conflicts-and-rejected-writes",
+        "react-native/accounts",
+        "react-native/own-server",
+        "react-native/own-database",
+        "react-native/testing-and-troubleshooting"
+      ]
+    },
+    {
+      "title": "Backends",
+      "pages": [
+        "backends/overview",
+        "backends/firestore",
+        "backends/realtime-database",
+        "backends/durable-objects",
+        "backends/custom",
+        "backends/rest-server"
+      ]
+    },
+    {
+      "title": "Extend the web client",
       "pages": [
         "extending/overview",
         "extending/custom-db-storage",
@@ -92,10 +151,12 @@
       ]
     },
     {
-      "title": "API",
+      "title": "API: web",
       "pages": [
         "api/core",
         "api/react",
+        "api/storage",
+        "api/contracts",
         "api/drizzle-adapter",
         "api/typeorm-adapter",
         "api/storage-sqljs",
@@ -105,12 +166,17 @@
         "api/storage-better-sqlite3",
         "api/storage-electron",
         "api/storage-tauri",
-        "api/swift",
-        "api/kotlin",
-        "api/react-native",
         "api/firebase",
         "api/durable-object",
         "api/conflict-resolution"
+      ]
+    },
+    {
+      "title": "API: mobile",
+      "pages": [
+        "api/swift",
+        "api/kotlin",
+        "api/react-native"
       ]
     }
   ],

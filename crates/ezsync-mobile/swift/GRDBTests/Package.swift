@@ -1,7 +1,7 @@
 // swift-tools-version: 6.1
 import PackageDescription
 
-// The GRDB adapter of docs/guides/ios.md. A package of its own, so that apps never download GRDB
+// The GRDB adapter of docs/ios/own-database.md. A package of its own, so that apps never download GRDB
 // because of a test of ours.
 let package = Package(
     name: "GRDBTests",

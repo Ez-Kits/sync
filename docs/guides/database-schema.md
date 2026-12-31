@@ -51,7 +51,7 @@ The worker runs `open` again every time a tab becomes leader: on each visit, and
 - `CREATE TABLE IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`.
 - Before `ALTER TABLE ... ADD COLUMN`, check that the column is missing.
 
-A simple pattern with a version number (SQLite):
+For SQLite, number your steps and let the database remember the last one that ran. Each step runs once. If the tab closes in the middle of a step, nothing of it is saved, and it runs again on the next visit:
 
 ```ts file=src/db/migrations.ts
 import type { DBExecutor } from "@ez-kits/sync-client-core";
@@ -74,22 +74,41 @@ export async function migrate(db: DBExecutor): Promise<void> {
   const { rows } = await db.exec({ sql: "PRAGMA user_version", params: [], method: "all" });
   const current = Number((rows[0] as unknown[] | undefined)?.[0] ?? 0);
   for (let version = current; version < steps.length; version += 1) {
-    await db.exec(run(steps[version]!));
-    await db.exec(run(`PRAGMA user_version = ${version + 1}`));
+    try {
+      // The step and its version number are saved together, or neither is.
+      await db.exec(
+        run(`BEGIN; ${steps[version]}; PRAGMA user_version = ${version + 1}; COMMIT`),
+      );
+    } catch (error) {
+      await db.exec(run("ROLLBACK")).catch(() => {});
+      throw error;
+    }
   }
 }
 ```
+
+Add a new step at the end for every change, and never edit a step that users already have.
+
+The worker is the only place where you write `BEGIN` and `COMMIT` yourself. On the page, use `dbAdapter.transaction()`.
 
 On Postgres (PGlite) keep the version in a small table of your own instead of `PRAGMA user_version`, or use `ADD COLUMN IF NOT EXISTS`.
 
 > [!WARNING]
 > **Do not name your tables `ez_sync_*`.** That prefix belongs to Ez Sync.
 
-### Using drizzle-kit to write the SQL
+## No foreign keys between synced tables
 
-You can generate the SQL from your Drizzle schema with [drizzle-kit](https://orm.drizzle.team/docs/kit-overview) (`drizzle-kit generate`) and paste or import the generated statements into your migration steps. Ez Sync does not run drizzle-kit for you.
+Leave `REFERENCES` and `FOREIGN KEY` out of the `CREATE TABLE` statements of synced tables. Changes do not always arrive in the order in which they were made, so a todo can arrive before the list that it belongs to. With a foreign key, the database rejects that todo and the pull cannot finish.
 
-### TypeORM
+Keep the id in a normal column, such as `listId`, and join on it when you read. An index on that column keeps the join fast. Your server can still have the foreign key: see [Delete rows together](../backends/durable-objects.md#delete-rows-together).
+
+## Write the SQL with an ORM
+
+### With drizzle-kit
+
+You can generate the SQL from your Drizzle schema with [drizzle-kit](https://orm.drizzle.team/docs/kit-overview) (`drizzle-kit generate`) and paste or import the generated statements into your migration steps. Take out the foreign keys. Ez Sync does not run drizzle-kit for you.
+
+### With TypeORM
 
 Write the `CREATE TABLE` statements the same way. Do not rely on TypeORM's `synchronize: true`; it is not designed to run from several tabs and workers.
 

@@ -1,9 +1,10 @@
 # Examples
 
-Small apps that each show one package. They share one todo list, so the differences stand out. Run any of them with `vp dev` in its folder (the terminal, Electron, Tauri, iOS, Android and React Native examples have their own commands in their READMEs), after `vp install` at the repository root.
+Small apps that each show one package. They share one todo list, so the differences stand out. Run any of them with `vp dev` in its folder (the quick start, terminal, Electron, Tauri, iOS, Android and React Native examples have their own commands in their READMEs), after `vp install` at the repository root.
 
 | Example                                                        | Package                                       | Shows                                                       | Backend                         |
 | -------------------------------------------------------------- | --------------------------------------------- | ----------------------------------------------------------- | ------------------------------- |
+| [quick-start](quick-start)                                     | several                                       | The finished project of the quick start, ready to copy      | none                            |
 | [client-drizzle](client-drizzle)                               | `@ez-kits/sync-client-drizzle-adapter`        | The smallest setup: Drizzle tables, live queries and writes | none                            |
 | [client-typeorm](client-typeorm)                               | `@ez-kits/sync-client-typeorm-adapter`        | The same with a TypeORM entity                              | none                            |
 | [client-react](client-react)                                   | `@ez-kits/sync-client-react`                  | Provider and hooks                                          | none                            |

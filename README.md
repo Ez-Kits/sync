@@ -1,17 +1,19 @@
-# EzSync
+# Ez Sync
 
-EzSync is a modular, local-first sync engine for TypeScript applications. Your app reads and writes data on the device, so it works offline and responds instantly. EzSync records every local change, pushes it to your backend when it can, and pulls remote changes back in, across every open tab.
+Ez Sync is a modular, local-first sync engine for the web, Electron, Tauri, iOS, Android and React Native. Your app reads and writes data on the device, so it works offline and responds instantly. Ez Sync records every local change, pushes it to your backend when it can, and pulls remote changes back in, across every open tab.
 
-You pick each piece separately: the local database engine, the ORM you query it with, and the backend you sync to. The core depends on none of them.
+New here? [Choose your platform](https://ez-kits.org/sync/react/getting-started/platforms), and follow its quick start.
 
-## Why EzSync
+On the web, you pick each piece separately: the local database engine, the ORM you query it with, and the backend you sync to. The core depends on none of them.
+
+## Why Ez Sync
 
 - **Local-first.** Collections live in SQLite (sql.js, the official SQLite WASM build or wa-sqlite) or Postgres (PGlite), persisted in the browser. Reads and live queries never wait for the network.
-- **Writes are never lost.** Each local write commits together with its outbox entry in one transaction. Nothing leaves the outbox until the backend has accepted it, or until your app explicitly discards a write the backend refused.
+- **Writes are never lost.** Each local write commits together with its outbox entry in one transaction. Nothing leaves the outbox until the backend has accepted it, or until your app explicitly discards a write the backend rejected.
 - **Many tabs, one database.** Tabs elect a leader that holds the database and runs sync; the other tabs forward their queries to it. Live queries refresh in every tab.
 - **Resumable pulls.** Pull checkpoints are stored in the same database as the rows and saved in the same transaction, so a failed or interrupted pull resumes without skipping changes.
 - **Explicit conflict handling.** When a remote change meets a record with unpushed local writes, a resolver you choose decides the outcome, and the outbox is updated to match.
-- **Refused writes don't block sync.** A write the backend refuses (for example under security rules) is set aside and retried later, while every other write keeps syncing.
+- **Rejected writes don't block sync.** A write the backend rejects (for example under security rules) is set aside and retried later, while every other write keeps syncing.
 
 ## How it fits together
 
@@ -56,23 +58,23 @@ client.startSync();
 
 Mobile apps use one library with the same engine:
 
-| Library                             | For                                                                             |
-| ----------------------------------- | ------------------------------------------------------------------------------- |
-| `EzSync` (Swift package)            | [iOS](https://ez-kits.org/sync/docs/guides/ios) apps in Swift                   |
-| `org.ez-kits:ezsync-android`        | [Android](https://ez-kits.org/sync/docs/guides/android) apps in Kotlin          |
-| `@ez-kits/sync-client-react-native` | [React Native](https://ez-kits.org/sync/docs/guides/react-native) and Expo apps |
+| Library                             | For                                                                              |
+| ----------------------------------- | -------------------------------------------------------------------------------- |
+| `EzSync` (Swift package)            | [iOS](https://ez-kits.org/sync/react/guides/ios) apps in Swift                   |
+| `org.ez-kits:ezsync-android`        | [Android](https://ez-kits.org/sync/react/guides/android) apps in Kotlin          |
+| `@ez-kits/sync-client-react-native` | [React Native](https://ez-kits.org/sync/react/guides/react-native) and Expo apps |
 
-A typical web app installs the core, one DB adapter, one storage engine and one sync adapter. Your app configures authentication and security rules for its backend; EzSync does not manage them.
+A typical web app installs the core, one DB adapter, one storage engine and one sync adapter. Your app configures authentication and security rules for its backend; Ez Sync does not manage them.
 
 ## Learn more
 
-- [Documentation](https://ez-kits.org/sync): installation, a step-by-step quick start, guides, the API reference of every package, and how to write your own DB storage, DB adapter or sync adapter.
-- [Architecture decisions](https://github.com/Ez-Kits/sync/blob/main/architecture.md): why EzSync works the way it does, and its guarantees and trade-offs.
+- [Documentation](https://ez-kits.org/sync): a quick start for each platform, guides, the API reference of every package, and how to write your own DB storage, DB adapter or sync adapter.
+- [Architecture decisions](https://github.com/Ez-Kits/sync/blob/main/architecture.md): why Ez Sync works the way it does, and its guarantees and trade-offs.
 - [Examples](https://github.com/Ez-Kits/sync/tree/main/examples): one small app per package, plus complete todo apps with React and Firestore.
 
 ## Status
 
-EzSync is approaching a stable API but is not there yet; expect breaking changes between releases.
+Ez Sync is approaching a stable API but is not there yet; expect breaking changes between releases.
 
 ## Development
 

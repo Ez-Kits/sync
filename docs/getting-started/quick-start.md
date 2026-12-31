@@ -1,29 +1,49 @@
 ---
-title: Quick start
-description: Build a todo list that works offline, then turn on sync.
+title: "Quick start: TypeScript"
+description: Build a todo list that works offline, then turn on sync. No framework needed.
 ---
 
 In this guide you build a small todo list that:
 
-1. saves todos in a SQLite database inside the browser (it survives a reload and works offline),
+1. saves todos in a SQLite database inside the browser, so it survives a reload and works offline,
 2. updates live in every open tab,
 3. then syncs with Cloud Firestore.
 
-You will use the recommended starter stack: **Drizzle** + **sql.js** (+ **Firestore**). It assumes a Vite project with TypeScript. If you do not have one yet, create it with `npm create vite@latest my-todos -- --template vanilla-ts` (or `react-ts`).
+It uses plain TypeScript. For React, follow the [React quick start](quick-start-react.md) instead, which has all the same steps.
 
-Install the packages first, as shown in [Installation](installation.md).
+> [!TIP]
+> **See the result first.** Try the [live demo](https://ez-kits.org/demos/sync/react/getting-started/quick-start), or copy the finished project and run it:
+>
+> ```bash
+> npx giget@latest gh:Ez-Kits/sync/examples/quick-start my-todos
+> cd my-todos && npm install && npm run dev
+> ```
 
-## The files you will create
+## Start a project
+
+Create a [Vite](https://vite.dev) project and install the packages:
+
+```bash
+npm create vite@latest my-todos -- --template vanilla-ts
+cd my-todos
+npm install @ez-kits/sync-client-core \
+  @ez-kits/sync-client-drizzle-adapter drizzle-orm@1.0.0-rc.5 \
+  @ez-kits/sync-client-storage-sqljs sql.js
+npm install -D @types/sql.js
+```
+
+These are the core, the Drizzle adapter and the sql.js database. [Installation](installation.md) lists the other choices.
+
+You will create these files:
 
 ```text
-src/
-├── db/
-│   ├── schema.ts       # Step 1: your table, in Drizzle
-│   ├── migrations.ts   # Step 2: CREATE TABLE for your table
-│   ├── worker.ts       # Step 3: the worker that runs the database
-│   └── storage.ts      # Step 4: the DB storage the page uses
-├── sync.ts             # Step 5: collections, DB adapter, sync client
-└── main.ts             # Step 6: use it
+index.html              Step 6: the page
+src/db/schema.ts        Step 1: your table, in Drizzle
+src/db/migrations.ts    Step 2: CREATE TABLE for your table
+src/db/worker.ts        Step 3: the worker that runs the database
+src/db/storage.ts       Step 4: the DB storage the page uses
+src/sync.ts             Step 5: collections, DB adapter, sync client
+src/main.ts             Step 6: use it
 ```
 
 ## Step 1: describe your table
@@ -67,11 +87,11 @@ export async function migrate(db: DBExecutor): Promise<void> {
 }
 ```
 
-Keep this SQL in step with `schema.ts`. Later, when you add a column, add an `ALTER TABLE` here. See [Create your tables](../guides/database-schema.md).
+Keep this SQL in step with `schema.ts`. Once users have the app, a new column needs a migration of its own. See [Create your tables](../guides/database-schema.md).
 
 ## Step 3: the database worker
 
-The database runs inside a **Web Worker**, so heavy queries never freeze your page. Every tab starts this worker; the workers agree on one **leader** that actually opens the database, and the others forward their queries to it. You do not need to manage this; just call `startDBStorageWorker` once:
+The database runs inside a **Web Worker**, so heavy queries never freeze your page. Every tab starts this worker; the workers agree on one **leader** that actually opens the database, and the others forward their queries to it. You do not need to manage this. Call `startDBStorageWorker` once:
 
 ```ts file=src/db/worker.ts
 import { startDBStorageWorker } from "@ez-kits/sync-client-core";
@@ -144,115 +164,95 @@ There is no backend yet. That is fine: the app already works fully offline. You 
 
 ## Step 6: use it
 
-Write through `client.collections.todos`, and read with a **live query**, which runs again whenever the data changes (in this tab or any other):
+Replace the `index.html` of the template:
+
+```html file=index.html
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Todos</title>
+  </head>
+  <body>
+    <form id="add">
+      <input name="title" aria-label="New todo" placeholder="New todo" required />
+      <button>Add</button>
+    </form>
+    <ul id="todos"></ul>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
+```
+
+Then replace `src/main.ts`. You write through `client.collections.todos`, and read with a **live query**, which runs again whenever the data changes, in this tab or any other:
 
 ```ts file=src/main.ts
+import { type Todo, todos } from "./db/schema";
 import { client } from "./sync";
-import { todos } from "./db/schema";
+
+const list = document.querySelector("#todos")!;
+const form = document.querySelector<HTMLFormElement>("#add")!;
 
 // Show the list, and keep it up to date.
 client.liveQuery({
-  collections: ["todos"], // re-run when these collections change
-  query: (db) => db.select().from(todos).orderBy(todos.updatedAt),
-  onData: (rows) => {
-    document.querySelector("#app")!.innerHTML = rows
-      .map((todo) => `<li>${todo.completed ? "✅" : "⬜️"} ${todo.title}</li>`)
-      .join("");
-  },
+  collections: ["todos"], // run again when these change
+  query: (db) => db.select().from(todos).orderBy(todos.title),
+  onData: (rows) => list.replaceChildren(...rows.map(toItem)),
+  onError: (error) => console.error("Could not read the todos", error),
 });
 
-// Add a todo when the user presses a button.
-document.querySelector("#add")?.addEventListener("click", async () => {
+form.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const title = String(new FormData(form).get("title"));
+  form.reset();
   await client.collections.todos.insert({
     id: crypto.randomUUID(),
-    title: "Buy milk",
+    title,
     completed: false,
     updatedAt: Date.now(),
   });
 });
+
+function toItem(todo: Todo) {
+  const checkbox = document.createElement("input");
+  checkbox.type = "checkbox";
+  checkbox.checked = todo.completed;
+  checkbox.addEventListener("change", () =>
+    // Only the fields you pass change.
+    client.collections.todos.update({
+      id: todo.id,
+      completed: checkbox.checked,
+      updatedAt: Date.now(),
+    }),
+  );
+
+  const remove = document.createElement("button");
+  remove.textContent = "Delete";
+  remove.addEventListener("click", () => client.collections.todos.delete(todo.id));
+
+  const label = document.createElement("label");
+  label.append(checkbox, todo.title); // as text, so a title cannot add HTML
+  const item = document.createElement("li");
+  item.append(label, " ", remove);
+  return item;
+}
 ```
 
-Add `<ul id="app"></ul>` and `<button id="add">Add</button>` to your `index.html` and run `npm run dev`.
-
-Now try this:
+Run `npm run dev` and try this:
 
 - Add a few todos, then **reload**. They are still there.
 - Open the app in a **second tab** and add a todo there. The first tab updates by itself.
 
-The other operations work the same way:
-
-```ts
-await client.collections.todos.update({ id, completed: true, updatedAt: Date.now() }); // only the fields you pass change
-const todo = await client.collections.todos.get(id);
-const all = await client.collections.todos.getMany();
-await client.collections.todos.delete(id);
-```
-
 > [!WARNING]
 > Always write through `client.collections`. If you write with Drizzle directly (`dbAdapter.db.insert(...)`), Ez Sync does not see the change and never syncs it. Reading with Drizzle is fine.
 
-### Using React instead
-
-Replace `createSyncClient` in `src/sync.ts` with `createSyncClientReact` from `@ez-kits/sync-client-react`:
-
-```ts file=src/sync.ts
-import { createSyncClientReact } from "@ez-kits/sync-client-react";
-// ...the collection and dbAdapter stay the same...
-
-export const { syncClient, SyncClientProvider, useSyncClient, useLiveQuery } =
-  createSyncClientReact({ collections: [todosCollection], dbAdapter });
-```
-
-```tsx file=src/App.tsx
-import { todos } from "./db/schema";
-import { SyncClientProvider, useLiveQuery, useSyncClient } from "./sync";
-
-function TodoList() {
-  const client = useSyncClient();
-  const { data = [] } = useLiveQuery({
-    collections: ["todos"],
-    query: (db) => db.select().from(todos).orderBy(todos.updatedAt),
-  });
-
-  return (
-    <>
-      <button
-        onClick={() =>
-          client.collections.todos.insert({
-            id: crypto.randomUUID(),
-            title: "Buy milk",
-            completed: false,
-            updatedAt: Date.now(),
-          })
-        }
-      >
-        Add
-      </button>
-      <ul>
-        {data.map((todo) => (
-          <li key={todo.id}>{todo.title}</li>
-        ))}
-      </ul>
-    </>
-  );
-}
-
-export function App() {
-  return (
-    <SyncClientProvider>
-      <TodoList />
-    </SyncClientProvider>
-  );
-}
-```
-
-More in the [React guide](../guides/react.md).
-
 ## Step 7: sync with Firestore
 
-1. Create a Firebase project and a Firestore database in the [Firebase console](https://console.firebase.google.com). For this tutorial, start Firestore in **test mode** (open rules). Use real [security rules](https://firebase.google.com/docs/firestore/security/get-started) before you ship.
-2. Copy your web app config from **Project settings**, then **Your apps**.
-3. Create the **sync adapter** and pass it to the client:
+1. Install the adapter: `npm install @ez-kits/sync-client-firebase firebase`.
+2. Create a Firebase project and a Firestore database in the [Firebase console](https://console.firebase.google.com). For this tutorial, start Firestore in **test mode** (open rules).
+3. Copy your web app config from **Project settings**, then **Your apps**.
+4. Create the **sync adapter** and pass it to the client:
 
 ```ts file=src/sync.ts
 import { createSyncClient } from "@ez-kits/sync-client-core";
@@ -305,18 +305,39 @@ export const client = createSyncClient({
 client.startSync();
 ```
 
-Reload the app. Your todos appear in the Firestore console, and a todo you add in the console appears in the app.
+Reload the app and add a todo. It appears in the Firestore console, and a todo that you change in the console changes in the app.
+
+> [!WARNING]
+> **Todos that you added before this step are not sent.** Ez Sync records a write for the server only while a sync adapter is set. A todo that you add now does sync.
+
+If you add sync to an app that people already use, save the old rows once more in each browser:
+
+```ts file=src/send-old-todos.ts
+import { client } from "./sync";
+
+export async function sendOldTodos() {
+  if (localStorage.getItem("old-todos-sent")) return;
+  await client.collections.todos.upsertMany(await client.collections.todos.getMany());
+  localStorage.setItem("old-todos-sent", "yes");
+}
+```
+
+Call it once when the app starts. If you plan to sync from the first version, set the sync adapter from the first version too.
 
 Things to know now that sync is on:
 
-- **Offline is fine.** Writes made offline wait in the outbox and are pushed when the network comes back.
-- **Deletes are soft on the server.** A delete sets `deleted: true` and `deletedAt` on the Firestore document instead of removing it, so other devices learn about it. See [Sync with Cloud Firestore](../backends/firestore.md).
-- **Watching the whole collection** is simple but re-reads it on every start. For larger data, pull only what changed using a checkpoint, as shown in the [Firestore guide](../backends/firestore.md#pull-only-what-changed).
+- **Offline is fine.** Writes made offline wait in the outbox and are sent when the network comes back.
+- **A deleted todo stays in Firestore**, marked with `deleted: true` and `deletedAt`, so that other devices hear about it. See [Cloud Firestore](../backends/firestore.md).
+- **This setup reads the whole collection on every start.** For more data, [pull only what changed](../backends/firestore.md#pull-only-what-changed).
+- **Test mode lets everyone in.** Write [security rules](https://firebase.google.com/docs/firestore/security/get-started) before you ship.
+
+Prefer another backend? See [Choose a backend](../backends/overview.md).
 
 ## Next steps
 
-- [How it works](concepts.md): the mental model in ten minutes.
-- [Syncing](../guides/syncing.md): status, offline, and many tabs.
-- [Resolve conflicts](../guides/conflict-resolution.md): what happens when two devices edit the same todo.
-- [Handle refused writes](../guides/rejected-writes.md): when security rules refuse a write.
-- The complete [Drizzle + Firestore example](https://github.com/Ez-Kits/sync/tree/main/examples/todo-react-drizzle-firestore).
+- [How it works](concepts.md): the outbox, conflicts and many tabs.
+- [Syncing](../guides/syncing.md): status, offline, and the first download.
+- [Accounts](../guides/accounts.md): sign in, sign out, and one database for each user.
+- [Resolve conflicts](../guides/conflict-resolution.md): two devices edit the same todo.
+- [Handle rejected writes](../guides/rejected-writes.md): the server says no.
+- A [complete app](https://github.com/Ez-Kits/sync/tree/main/examples/todo-react-drizzle-firestore) with React, Drizzle and Firestore.

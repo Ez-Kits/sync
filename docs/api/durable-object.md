@@ -16,7 +16,7 @@ npm install @ez-kits/sync-durable-object drizzle-orm@1.0.0-rc.5
 
 There is no root entry point; import from the one you use. The client entry never imports server code.
 
-Guide: [Sync with Cloudflare Durable Objects](../backends/durable-objects.md).
+New here? Start with [Durable Objects](../backends/durable-objects.md).
 
 ---
 
@@ -68,8 +68,8 @@ Set a setting as a class field: `override maxMessageBytes = 500_000;`.
 
 | Hook                                      | Returns                                           | Description                                                                                                                                                                                                                                                                                                                             |
 | ----------------------------------------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `authenticate(token)`                     | `SyncAuthentication \| null`, or a promise of one | Checks the token of an `auth` message (a refresh on the open socket). `null` ignores it. A token for another principal than the socket's denies the socket: its pushes are refused with `permission-denied` and it stops receiving changes. Without the hook, refreshes are ignored and the socket closes once its first token expires. |
-| `validate({ event, current, principal })` | `{ reject: RejectionCode } \| undefined`          | Refuses a write for good (from a device, or from `write()` with `principal: null`). `current` is the stored row, or `null`. Runs inside the write transaction: it must not await. A refusal rolls back the whole push.                                                                                                                  |
+| `authenticate(token)`                     | `SyncAuthentication \| null`, or a promise of one | Checks the token of an `auth` message (a refresh on the open socket). `null` ignores it. A token for another principal than the socket's denies the socket: its pushes are rejected with `permission-denied` and it stops receiving changes. Without the hook, refreshes are ignored and the socket closes once its first token expires. |
+| `validate({ event, current, principal })` | `{ reject: RejectionCode } \| undefined`          | Rejects a write for good (from a device, or from `write()` with `principal: null`). `current` is the stored row, or `null`. Runs inside the write transaction: it must not await. A rejection rolls back the whole push.                                                                                                                  |
 | `onCommitted({ changes, source })`        | `void \| Promise<void>`                           | Runs after a commit, outside the transaction, with the changes in `seq` order (cascade tombstones included). `source` is `"device"` or `"server"` (`write()`). Awaited before the push is answered. A throw is logged and ignored.                                                                                                      |
 
 ```ts
@@ -95,7 +95,7 @@ Read freely. **Write through `write()`**: a write through `db` changes the table
 write(events: SyncWriteEvent[]): Promise<{ rev: number; seq: number }[]>
 ```
 
-Writes from your own code (a webhook, a scheduled job, an RPC method) through the same path as a device push: one transaction, `validate` called with `principal: null`, live sockets notified, `onCommitted` called with `source: "server"`. Each event takes the stored `rev` + 1, so it never conflicts. Throws `SyncRejectedError` when an event can't apply (unknown collection or column, a constraint, a `validate` refusal).
+Writes from your own code (a webhook, a scheduled job, an RPC method) through the same path as a device push: one transaction, `validate` called with `principal: null`, live sockets notified, `onCommitted` called with `source: "server"`. Each event takes the stored `rev` + 1, so it never conflicts. Throws `SyncRejectedError` when an event can't apply (unknown collection or column, a constraint, a `validate` rejection).
 
 ```ts
 interface SyncWriteEvent {
@@ -113,7 +113,7 @@ interface SyncWriteEvent {
 importRows(rows: SyncImportRow[]): void
 ```
 
-Bulk-loads rows from another backend, keeping the `rev` each had there, in transactions of `importBatchSize`. A refused row throws `SyncRejectedError` (its `index` counts from the start of `rows`) and rolls back its batch only. Live sockets get a `poke` and pull the rows. `validate` and `onCommitted` don't run.
+Bulk-loads rows from another backend, keeping the `rev` each had there, in transactions of `importBatchSize`. A rejected row throws `SyncRejectedError` (its `index` counts from the start of `rows`) and rolls back its batch only. Live sockets get a `poke` and pull the rows. `validate` and `onCommitted` don't run.
 
 ```ts
 interface SyncImportRow {
@@ -130,7 +130,7 @@ interface SyncImportRow {
 deleteScope(): Promise<void>
 ```
 
-Wipes the scope's storage, closes its sockets with `4410` and refuses every later request: a push with `scope-deleted`, an HTTP pull with status 410, a socket with an immediate `4410` close. Devices treat `4410` as permanent and stop syncing.
+Wipes the scope's storage, closes its sockets with `4410` and rejects every later request: a push with `scope-deleted`, an HTTP pull with status 410, a socket with an immediate `4410` close. Devices treat `4410` as permanent and stop syncing.
 
 ### `SyncRejectedError`
 
@@ -138,7 +138,7 @@ Thrown by `write()` and `importRows()`.
 
 | Property | Type            | Description                                         |
 | -------- | --------------- | --------------------------------------------------- |
-| `index`  | `number`        | The refused event's or row's position in the input. |
+| `index`  | `number`        | The rejected event's or row's position in the input. |
 | `code`   | `RejectionCode` | Why.                                                |
 
 ### `routeSyncRequest`
@@ -206,7 +206,7 @@ const syncAdapter = createDurableObjectSyncAdapter({
 - **Pull:** one WebSocket per device, opened with `[ "ezsync", token ]` as subprotocols. The client sends `preview` (when asked), then `pull` with one checkpoint per collection, and pulls again while a page says `hasMore`. After `caught-up` the socket is live: later commits arrive as `changes`, or as `poke` (the client pulls again). Checkpoints are saved only up to what was pulled, so a live commit after a `poke` never moves a checkpoint past changes not pulled yet. A checkpoint that isn't a number (saved by another adapter) pulls everything once.
 - **Polling:** when `new WebSocket` throws, or 3 sockets in a row close before opening, the pull polls `{url}/pull` every `pollIntervalMs` instead, without reporting an error, and tries a socket again every 5 minutes. A socket that opens resets the count.
 - **Push:** split by `pushLimits`. Each request goes over the socket while it is open and authenticated (answered by `push-result`, 30 s timeout), otherwise as `POST {url}/push` with `Authorization: Bearer <token>`. One path per attempt: a lost reply fails the push and core sends it again. Each request carries core's `clientId`, and the server answers an event as already applied when this device wrote the record's current revision and the event's `rev` is at or below it. This holds only while this device wrote last: if another device, `write()`, `importRows()` or a cascade wrote the record before the retry, the retry is a `conflict`, and a resolver that keeps the local version writes the older value back.
-- **Replies:** `conflict` throws `PushConflictError` with the server's records, so core resolves it like a pulled conflict. `rejected` throws `PushRejectedError` with a `code`, which core [parks](../guides/rejected-writes.md). `unauthenticated` refreshes the token and throws a temporary error. A non-2xx HTTP status is a temporary error.
+- **Replies:** `conflict` throws `PushConflictError` with the server's records, so core resolves it like a pulled conflict. `rejected` throws `PushRejectedError` with a `code`, which core [sets aside](../guides/rejected-writes.md). `unauthenticated` refreshes the token and throws a temporary error. A non-2xx HTTP status is a temporary error.
 - **Tokens:** on an `unauthenticated` message the client calls `getToken()` and sends `auth` on the same socket. The object drops the message it answered that way, so a pull still in flight is sent again after `auth`. A close with `4001` is temporary: core reconnects with a fresh token.
 - **Scope deleted:** a close with `4410` is reported as a permanent error with `code: "scope-deleted"`.
 

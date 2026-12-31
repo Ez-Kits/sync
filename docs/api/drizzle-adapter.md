@@ -69,14 +69,14 @@ For storages with `dialect: "postgres"` (PGlite). Uses `drizzle-orm/pg-proxy`. D
 
 ### The returned adapter
 
-`DrizzleDBAdapter` implements [`BaseDBAdapter`](core.md#db-adapter-contract), plus:
+`DrizzleDBAdapter` implements [`BaseDBAdapter`](contracts.md#db-adapter-contract), plus:
 
 | Member                                                                                            | Description                                                                                                                                          |
 | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `db`                                                                                              | The Drizzle database (`SqliteRemoteDatabase` / `PgRemoteDatabase`). Same as `queryBuilder`. Use it for **reads**.                                    |
 | `schema`                                                                                          | `{ [collectionName]: table }`. Same as `querySchema`.                                                                                                |
 | `transaction(fn)`                                                                                 | Run `fn(tx, context)` in one storage transaction. `context.native` is a Drizzle database bound to the transaction; `context.sql` runs raw SQL in it. |
-| `dbStorage`, `insert`, `update`, `delete`, `get`, `getOptional`, `getMany`, `commitLocalMutation` | See [the contract](core.md#db-adapter-contract).                                                                                              |
+| `dbStorage`, `insert`, `update`, `delete`, `get`, `getOptional`, `getMany`, `commitLocalMutation` | See [the contract](contracts.md#db-adapter-contract).                                                                                              |
 
 Rules:
 

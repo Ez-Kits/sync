@@ -91,7 +91,7 @@ defineRealtimeDBCollectionSyncAdapterConfig({
 });
 ```
 
-- **The preview** runs once with `get`. Its rows commit right away (without a checkpoint), the collection becomes `available`, and `hasRemoteData` is answered. The child listeners open after it and deliver those children again, which is harmless. Offline or refused, the preview is skipped and the full pull answers instead.
+- **The preview** runs once with `get`. Its rows commit right away (without a checkpoint), the collection becomes `available`, and `hasRemoteData` is answered. The child listeners open after it and deliver those children again, which is harmless. Offline or rejected, the preview is skipped and the full pull answers instead.
 - **The count** is yours to supply, since Realtime Database cannot count without downloading every child. A counter node updated with your writes (or by a Cloud Function) is cheap. A failure or a non-finite number leaves `progress.total` unknown.
 - The collection is `caughtUp` after a one-time `value` event of the listen query, which Firebase delivers after the existing children.
 
@@ -120,17 +120,17 @@ Record ids must be valid RTDB keys: no `.`, `#`, `$`, `[`, `]` or `/`. UUIDs are
 
 ## Conflicts
 
-Set `revisionField` to detect conflicts exactly, without device clocks. Your security rules must enforce it: without them, devices can silently keep different data. See [revisions](../guides/conflict-resolution.md#exact-conflicts-with-revisions).
+Set `revisionField` to detect conflicts exactly, without device clocks. Your security rules must enforce it: without them, devices can silently keep different data. See [revisions](../guides/revisions.md).
 
 ## Security rules and errors
 
 | Error                                                  | Ez Sync does                                               |
 | ------------------------------------------------------ | --------------------------------------------------------- |
-| `PERMISSION_DENIED` (rules or `.validate` refused it)  | **Parks** the write and reports it with `onPushRejected`. |
-| An invalid path or value refused by the SDK right away | **Parks** the write.                                      |
+| `PERMISSION_DENIED` (rules or `.validate` rejected it)  | **Sets aside** the write and reports it with `onPushRejected`. |
+| An invalid path or value rejected by the SDK right away | **Sets aside** the write.                                      |
 | Anything else (`DISCONNECTED`, `EXPIRED_TOKEN`, ...)   | Retries with backoff.                                     |
 
-See [Handle refused writes](../guides/rejected-writes.md). Because one multipath update is all-or-nothing, a refused update fails every write in it. Ez Sync then splits the push into smaller pieces until it finds the refused write, and pushes the others.
+See [Handle rejected writes](../guides/rejected-writes.md). Because one multipath update is all-or-nothing, a rejected update fails every write in it. Ez Sync then splits the push into smaller pieces until it finds the rejected write, and pushes the others.
 
 ## One collection only
 

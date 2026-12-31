@@ -1,4 +1,4 @@
-// The adapter of docs/guides/android.md, which imports from this package. Keep them the same.
+// The adapter of docs/android/own-database.md, which imports from this package. Keep them the same.
 package org.ezkits.sync
 
 import androidx.room3.PooledConnection
