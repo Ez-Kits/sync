@@ -1,5 +1,6 @@
 ---
 title: Query with SQL in React Native
+sidebarTitle: Query with SQL
 description: Keep a collection in a table, and sort, filter and join it with SQL.
 ---
 

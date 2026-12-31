@@ -1,5 +1,6 @@
 ---
 title: React Native
+sidebarTitle: Sync client
 description: Everything that @ez-kits/sync-client-react-native exports.
 ---
 

@@ -1,5 +1,6 @@
 ---
 title: Your own database in React Native
+sidebarTitle: Your own database
 description: Keep synced rows in the SQLite database that your app already has.
 ---
 

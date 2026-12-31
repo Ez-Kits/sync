@@ -1,5 +1,6 @@
 ---
 title: Accounts on iOS
+sidebarTitle: Accounts
 description: Sign in, sign out, and keep one database for each user.
 ---
 

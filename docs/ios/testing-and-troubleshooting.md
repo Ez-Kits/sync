@@ -1,5 +1,6 @@
 ---
 title: Testing and problems on iOS
+sidebarTitle: Testing and problems
 description: Test your code without a server, and fix the common problems.
 ---
 

@@ -1,5 +1,6 @@
 ---
 title: Show data on Android
+sidebarTitle: Show data
 description: Read rows once or live, and show the first download.
 ---
 

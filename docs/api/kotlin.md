@@ -1,5 +1,6 @@
 ---
 title: Kotlin
+sidebarTitle: Sync client
 description: Everything that the ezsync-android library exports.
 ---
 

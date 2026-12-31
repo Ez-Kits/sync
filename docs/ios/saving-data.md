@@ -1,5 +1,6 @@
 ---
 title: Save changes on iOS
+sidebarTitle: Save changes
 description: Insert, update and delete rows, alone or together.
 ---
 

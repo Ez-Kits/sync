@@ -1,5 +1,6 @@
 ---
 title: Save changes in React Native
+sidebarTitle: Save changes
 description: Insert, update and delete rows, alone or together.
 ---
 

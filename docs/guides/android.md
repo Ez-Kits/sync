@@ -1,5 +1,6 @@
 ---
 title: Android quick start
+sidebarTitle: Quick start
 description: Build a todo list for Android that works offline, in Kotlin.
 demo: false
 ---

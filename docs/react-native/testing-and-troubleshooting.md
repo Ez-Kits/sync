@@ -1,5 +1,6 @@
 ---
 title: Testing and problems in React Native
+sidebarTitle: Testing and problems
 description: Test your code, and fix the common problems.
 ---
 

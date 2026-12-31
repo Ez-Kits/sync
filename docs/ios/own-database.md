@@ -1,5 +1,6 @@
 ---
 title: Your own database on iOS
+sidebarTitle: Your own database
 description: Keep synced rows in the SQLite database that your app already has.
 ---
 

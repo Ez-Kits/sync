@@ -1,5 +1,6 @@
 ---
 title: Your own server on Android
+sidebarTitle: Your own server
 description: Connect the client to any server with two functions in Kotlin.
 ---
 

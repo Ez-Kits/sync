@@ -1,5 +1,6 @@
 ---
 title: Query with Drizzle in React Native
+sidebarTitle: Query with Drizzle
 description: Describe your tables with Drizzle, and write typed queries.
 ---
 

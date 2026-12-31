@@ -1,5 +1,6 @@
 ---
 title: Your own server in React Native
+sidebarTitle: Your own server
 description: Connect the client to any server with a sync adapter in TypeScript.
 ---
 

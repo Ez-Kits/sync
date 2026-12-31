@@ -1,5 +1,6 @@
 ---
 title: iOS quick start
+sidebarTitle: Quick start
 description: Build a todo list for iPhone and iPad that works offline, in Swift.
 demo: false
 ---

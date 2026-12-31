@@ -1,5 +1,6 @@
 ---
 title: Show data in React Native
+sidebarTitle: Show data
 description: Read rows once or live, and show the first download.
 ---
 

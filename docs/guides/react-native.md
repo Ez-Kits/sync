@@ -1,5 +1,6 @@
 ---
 title: React Native quick start
+sidebarTitle: Quick start
 description: Build a todo list for React Native or Expo that works offline.
 demo: false
 ---

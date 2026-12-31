@@ -1,5 +1,6 @@
 ---
 title: Conflicts and rejected writes on Android
+sidebarTitle: Conflicts and rejected writes
 description: Decide which change wins, and handle writes that the server will not take.
 ---
 

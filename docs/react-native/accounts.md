@@ -1,5 +1,6 @@
 ---
 title: Accounts in React Native
+sidebarTitle: Accounts
 description: Sign in, sign out, and keep one database for each user.
 ---
 

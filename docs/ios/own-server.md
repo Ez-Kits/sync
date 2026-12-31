@@ -1,5 +1,6 @@
 ---
 title: Your own server on iOS
+sidebarTitle: Your own server
 description: Connect the client to any server with two functions in Swift.
 ---
 

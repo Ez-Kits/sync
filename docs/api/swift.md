@@ -1,5 +1,6 @@
 ---
 title: Swift
+sidebarTitle: Sync client
 description: Everything that the EzSync package for iOS exports.
 ---
 
