@@ -10,6 +10,8 @@ Ez Sync has two kinds of libraries, and they have different APIs:
 
 They sync with each other. A phone and a browser can share the same data through the same backend.
 
+The menu beside each page shows the guides of one platform. Press **Platform** at the top of it to see another.
+
 ## Start here
 
 | Your app | First steps | All guides |

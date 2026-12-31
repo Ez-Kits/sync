@@ -42,6 +42,28 @@
   "frameworks": [
     "react"
   ],
+  "platforms": [
+    {
+      "id": "web",
+      "name": "Web"
+    },
+    {
+      "id": "desktop",
+      "name": "Electron and Tauri"
+    },
+    {
+      "id": "ios",
+      "name": "iOS"
+    },
+    {
+      "id": "android",
+      "name": "Android"
+    },
+    {
+      "id": "react-native",
+      "name": "React Native"
+    }
+  ],
   "sidebar": [
     {
       "title": "Start here",
@@ -54,7 +76,10 @@
       ]
     },
     {
-      "title": "Web: start",
+      "title": "Get started",
+      "platforms": [
+        "web"
+      ],
       "pages": [
         "getting-started/installation",
         "getting-started/quick-start",
@@ -62,7 +87,47 @@
       ]
     },
     {
-      "title": "Web: guides",
+      "title": "Get started",
+      "platforms": [
+        "desktop"
+      ],
+      "pages": [
+        "guides/electron",
+        "guides/tauri"
+      ]
+    },
+    {
+      "title": "Get started",
+      "platforms": [
+        "ios"
+      ],
+      "pages": [
+        "guides/ios"
+      ]
+    },
+    {
+      "title": "Get started",
+      "platforms": [
+        "android"
+      ],
+      "pages": [
+        "guides/android"
+      ]
+    },
+    {
+      "title": "Get started",
+      "platforms": [
+        "react-native"
+      ],
+      "pages": [
+        "guides/react-native"
+      ]
+    },
+    {
+      "title": "Guides",
+      "platforms": [
+        "web"
+      ],
       "pages": [
         "guides/database-schema",
         "guides/collections-and-writes",
@@ -82,16 +147,32 @@
       ]
     },
     {
-      "title": "Desktop",
+      "title": "Guides",
+      "platforms": [
+        "desktop"
+      ],
       "pages": [
-        "guides/electron",
-        "guides/tauri"
+        "guides/database-schema",
+        "guides/collections-and-writes",
+        "guides/reading-data",
+        "guides/react",
+        "guides/other-frameworks",
+        "guides/syncing",
+        "guides/accounts",
+        "guides/conflict-resolution",
+        "guides/revisions",
+        "guides/rejected-writes",
+        "guides/node-and-tests",
+        "guides/troubleshooting",
+        "guides/upgrading"
       ]
     },
     {
-      "title": "iOS",
+      "title": "Guides",
+      "platforms": [
+        "ios"
+      ],
       "pages": [
-        "guides/ios",
         "ios/reading-data",
         "ios/tables-and-sql",
         "ios/saving-data",
@@ -103,9 +184,11 @@
       ]
     },
     {
-      "title": "Android",
+      "title": "Guides",
+      "platforms": [
+        "android"
+      ],
       "pages": [
-        "guides/android",
         "android/reading-data",
         "android/tables-and-sql",
         "android/saving-data",
@@ -117,9 +200,11 @@
       ]
     },
     {
-      "title": "React Native",
+      "title": "Guides",
+      "platforms": [
+        "react-native"
+      ],
       "pages": [
-        "guides/react-native",
         "react-native/reading-data",
         "react-native/tables-and-sql",
         "react-native/drizzle",
@@ -133,6 +218,10 @@
     },
     {
       "title": "Backends",
+      "platforms": [
+        "web",
+        "desktop"
+      ],
       "pages": [
         "backends/overview",
         "backends/firestore",
@@ -143,7 +232,24 @@
       ]
     },
     {
-      "title": "Extend the web client",
+      "title": "Backends",
+      "platforms": [
+        "ios",
+        "android",
+        "react-native"
+      ],
+      "pages": [
+        "backends/overview",
+        "backends/durable-objects",
+        "backends/rest-server"
+      ]
+    },
+    {
+      "title": "Extend",
+      "platforms": [
+        "web",
+        "desktop"
+      ],
       "pages": [
         "extending/overview",
         "extending/custom-db-storage",
@@ -151,7 +257,10 @@
       ]
     },
     {
-      "title": "API: web",
+      "title": "API",
+      "platforms": [
+        "web"
+      ],
       "pages": [
         "api/core",
         "api/react",
@@ -164,7 +273,25 @@
         "api/storage-wa-sqlite",
         "api/storage-pglite",
         "api/storage-better-sqlite3",
+        "api/firebase",
+        "api/durable-object",
+        "api/conflict-resolution"
+      ]
+    },
+    {
+      "title": "API",
+      "platforms": [
+        "desktop"
+      ],
+      "pages": [
+        "api/core",
+        "api/react",
+        "api/storage",
+        "api/contracts",
+        "api/drizzle-adapter",
+        "api/typeorm-adapter",
         "api/storage-electron",
+        "api/storage-better-sqlite3",
         "api/storage-tauri",
         "api/firebase",
         "api/durable-object",
@@ -172,11 +299,33 @@
       ]
     },
     {
-      "title": "API: mobile",
+      "title": "API",
+      "platforms": [
+        "ios"
+      ],
       "pages": [
         "api/swift",
+        "api/durable-object"
+      ]
+    },
+    {
+      "title": "API",
+      "platforms": [
+        "android"
+      ],
+      "pages": [
         "api/kotlin",
-        "api/react-native"
+        "api/durable-object"
+      ]
+    },
+    {
+      "title": "API",
+      "platforms": [
+        "react-native"
+      ],
+      "pages": [
+        "api/react-native",
+        "api/durable-object"
       ]
     }
   ],
