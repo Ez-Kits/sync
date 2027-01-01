@@ -28,6 +28,8 @@
     );
     return () => {
       active = false;
+      // This client closes now, so it must not show if its scope comes back.
+      opened = undefined;
       lease.release();
     };
   });
