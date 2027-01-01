@@ -3,6 +3,7 @@ import { openSqlJsEngine } from "@ez-kits/sync-client-storage-sqljs/worker";
 import { vi } from "vite-plus/test";
 
 export const todoCollection = { name: "todos", adapterConfig: {}, primaryField: "id" };
+export const tagCollection = { ...todoCollection, name: "tags" };
 
 /** A DB adapter that stores no rows; the outbox is real. */
 export function createDB() {

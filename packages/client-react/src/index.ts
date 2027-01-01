@@ -36,7 +36,7 @@ import type {
 
 export type * from "./types.ts";
 
-/** One client for the whole app, created now. The provider and hooks serve it. */
+/** One client for the whole app, created now. The hooks need no provider. */
 export function createSyncClientReact<
   C extends CollectionConfigMap,
   DB extends BaseDBAdapter<C, any, any>,
@@ -44,8 +44,8 @@ export function createSyncClientReact<
 >(
   options: CreateSyncClientReactOptions<C, DB, TCheckpoint>,
 ): CreateSyncClientReactResult<C, DB, TCheckpoint> {
-  const SyncClientContext = createContext<SyncClient<C, DB, TCheckpoint> | null>(null);
   const syncClient = createSyncClient<C, DB, TCheckpoint>(options);
+  const SyncClientContext = createContext<SyncClient<C, DB, TCheckpoint> | null>(syncClient);
 
   function SyncClientProvider({ children }: { children: ReactNode }) {
     return createElement(SyncClientContext.Provider, { value: syncClient }, children);
@@ -111,7 +111,9 @@ function createHooks<
   function useSyncClient(): SyncClient<C, DB, TCheckpoint> {
     const ctx = useContext(SyncClientContext);
     if (!ctx) {
-      throw new Error("useSyncClient must be used within the createSyncClientReact Provider");
+      throw new Error(
+        "useSyncClient must be used within the createScopedSyncClientReact SyncClientProvider",
+      );
     }
     return ctx;
   }

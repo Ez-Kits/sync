@@ -3,13 +3,13 @@ import { createSyncClient } from "../src";
 import { observeLiveQuery, type LiveQueryState } from "../src/bindings";
 import { clientConfig, makeDb, settle } from "./helpers/storage";
 
-function setup(query: () => unknown) {
+function setup(query: () => unknown, collections: "todos"[] | (() => "todos"[]) = ["todos"]) {
   const client = createSyncClient(clientConfig(makeDb()));
   const states: LiveQueryState<unknown>[] = [];
   /** One entry for each tracked run; `changed` stands for a change of what the run read. */
   const runs: { changed: () => void; stop: ReturnType<typeof vi.fn> }[] = [];
   const stop = observeLiveQuery(client, {
-    collections: ["todos"],
+    collections,
     query,
     track: (read, changed) => {
       read();
@@ -77,4 +77,44 @@ test("stopped before its first run, it runs and tracks nothing", async () => {
   expect(query).not.toHaveBeenCalled();
   expect(runs).toEqual([]);
   expect(states).toEqual([]);
+});
+
+test("other names from `collections` restart the query, the same names do not", async () => {
+  const names = vi.fn<() => "todos"[]>(() => []);
+  const query = vi.fn(() => "one");
+  const { states, runs, stop, write } = setup(query, names);
+  await settle();
+  await write();
+  // Nothing is watched yet.
+  expect(query).toHaveBeenCalledTimes(1);
+
+  runs[0]!.changed();
+  await settle();
+  expect(names).toHaveBeenCalledTimes(2);
+  expect(query).toHaveBeenCalledTimes(1);
+
+  names.mockReturnValue(["todos"]);
+  runs.at(-1)!.changed();
+  expect(states.at(-1)).toEqual({ data: "one", error: undefined, isPending: true });
+  await settle();
+  await write();
+  expect(query).toHaveBeenCalledTimes(3);
+  stop();
+  for (const run of runs) expect(run.stop).toHaveBeenCalled();
+});
+
+test("when `collections` throws, the query fails until it returns names", async () => {
+  const names = vi.fn<() => "todos"[]>(() => {
+    throw new Error("no names");
+  });
+  const query = vi.fn(() => "one");
+  const { states, runs } = setup(query, names);
+  await settle();
+  expect(states).toEqual([{ data: undefined, error: new Error("no names"), isPending: false }]);
+  expect(query).not.toHaveBeenCalled();
+
+  names.mockReturnValue(["todos"]);
+  runs[0]!.changed();
+  await settle();
+  expect(states.at(-1)).toEqual({ data: "one", error: undefined, isPending: false });
 });

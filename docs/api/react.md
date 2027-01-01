@@ -26,11 +26,13 @@ export const { syncClient, SyncClientProvider, useSyncClient, useLiveQuery } =
 | Value                | Type                                      | Description                                                 |
 | -------------------- | ----------------------------------------- | ----------------------------------------------------------- |
 | `syncClient`         | `SyncClient`                              | The client. Usable outside React.                           |
-| `SyncClientProvider` | `ComponentType<{ children: ReactNode }>`  | Provides `syncClient` to the hooks below.                   |
-| `useSyncClient`      | `() => SyncClient`                        | The client. Throws when used outside `SyncClientProvider`.  |
+| `SyncClientProvider` | `ComponentType<{ children: ReactNode }>`  | Optional. Provides `syncClient` to the hooks below.         |
+| `useSyncClient`      | `() => SyncClient`                        | The same client, inside a component.                        |
 | `useLiveQuery`       | `(options) => { data, isPending, error }` | A live query bound to the component's lifetime.             |
 | `usePendingWrites`   | `() => PendingWrites & { isPending }`     | The client's pending (unpushed) writes, kept current.       |
 | `usePullState`       | `(collections?) => UsePullStateResult`    | The pull state of some collections, combined, kept current. |
+
+The hooks work with and without `SyncClientProvider`. Up to version 0.4.2 they throw without it.
 
 ## `createScopedSyncClientReact`
 
@@ -59,7 +61,7 @@ export const { SyncClientProvider, useSyncClient, useLiveQuery } = createScopedS
 | -------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `createConfig` | `(scope: string) => SyncClientConfig` | The whole client config of a scope. Give each scope its own storage `key` and database name. Called each time a scope is opened, never while that scope's previous client is still closing. |
 
-It returns `SyncClientProvider`, `useSyncClient`, `useLiveQuery`, `usePendingWrites` and `usePullState`, typed from the config `createConfig` returns. There is no `syncClient`: clients exist only while a provider renders their scope.
+It returns `SyncClientProvider`, `useSyncClient`, `useLiveQuery`, `usePendingWrites` and `usePullState`, typed from the config `createConfig` returns. The hooks throw outside `SyncClientProvider`. There is no `syncClient`: clients exist only while a provider renders their scope.
 
 ### `<SyncClientProvider scope fallback?>`
 

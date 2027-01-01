@@ -60,6 +60,16 @@ test("useLiveQuery infers the query result and adapter types", () => {
     },
   });
 
+  solid.useLiveQuery({ collections: () => ["todos", "tags"], query: () => 1 });
+  solid.usePullState(() => ["todos"]);
+  // @ts-expect-error only known collections have a pull state
+  solid.usePullState(() => ["projects"]);
+  solid.useLiveQuery({
+    // @ts-expect-error live queries only watch known collections
+    collections: () => ["projects"],
+    query: () => 1,
+  });
+
   solid.useLiveQuery({
     // @ts-expect-error live queries only watch known collections
     collections: ["projects"],

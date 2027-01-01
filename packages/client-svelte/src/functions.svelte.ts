@@ -74,7 +74,7 @@ export function createFunctions<
   }
 
   function usePullState<N extends CollectionNames<C>>(
-    collections?: readonly N[],
+    collections?: readonly N[] | (() => readonly N[] | undefined),
   ): UsePullStateResult<N> {
     const client = useSyncClient();
     let state = $state.raw(client.getPullState());

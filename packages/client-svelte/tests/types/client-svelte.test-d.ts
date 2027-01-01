@@ -60,6 +60,16 @@ test("useLiveQuery infers the query result and adapter types", () => {
     },
   });
 
+  svelte.useLiveQuery({ collections: () => ["todos", "tags"], query: () => 1 });
+  svelte.usePullState(() => ["todos"]);
+  // @ts-expect-error only known collections have a pull state
+  svelte.usePullState(() => ["projects"]);
+  svelte.useLiveQuery({
+    // @ts-expect-error live queries only watch known collections
+    collections: () => ["projects"],
+    query: () => 1,
+  });
+
   svelte.useLiveQuery({
     // @ts-expect-error live queries only watch known collections
     collections: ["projects"],

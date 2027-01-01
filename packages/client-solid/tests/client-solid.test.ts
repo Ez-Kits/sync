@@ -2,7 +2,14 @@ import { render } from "@solidjs/web";
 import { createComponent, createMemo, createSignal, Errored, flush, type Element } from "solid-js";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { createScopedSyncClientSolid, createSyncClientSolid } from "../src";
-import { config, manualBackend, scopedConfigs, setReady } from "./helpers";
+import {
+  config,
+  manualBackend,
+  scopedConfigs,
+  setReady,
+  tagCollection,
+  todoCollection,
+} from "./helpers";
 
 const cleanups: (() => void)[] = [];
 /** Solid's development build reports misuse, such as an untracked read, as a warning. */
@@ -154,6 +161,43 @@ test("usePullState follows the pull", async () => {
   await vi.waitFor(() => expect(result.progress.total).toBe(5));
   expect(result).toMatchObject({ available: true, hasRemoteData: true, caughtUp: false });
   expect(Object.keys(result.collections)).toEqual(["todos"]);
+});
+
+test("a list of collections from a function follows its changes", async () => {
+  const { syncAdapter } = manualBackend();
+  const collections = [todoCollection, tagCollection];
+  const solid = createSyncClientSolid(config({ collections, syncAdapter }));
+  const [names, setNames] = createSignal(["todos"]);
+  const query = vi.fn(async () => query.mock.calls.length);
+  const { result } = withSetup(() => ({
+    rows: solid.useLiveQuery({ collections: () => names() as never, query }),
+    pull: solid.usePullState(() => names() as never),
+  }));
+  await vi.waitFor(() => expect(result.rows.data).toBe(1));
+  expect(Object.keys(result.pull.collections)).toEqual(["todos"]);
+
+  setNames(["tags"]);
+  await vi.waitFor(() => expect(result.rows.data).toBe(2));
+  expect(Object.keys(result.pull.collections)).toEqual(["tags"]);
+  await solid.syncClient.collections.todos!.insert({ id: "a" } as never);
+  await solid.syncClient.collections.tags!.insert({ id: "b" } as never);
+  await vi.waitFor(() => expect(result.rows.data).toBe(3));
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  expect(query).toHaveBeenCalledTimes(3);
+});
+
+test("a live query waits for an async list of collections", async () => {
+  const solid = createSyncClientSolid(config());
+  let answer!: (names: string[]) => void;
+  const names = new Promise<string[]>((resolve) => (answer = resolve));
+  const { result } = withSetup(() => {
+    const current = createMemo(() => names);
+    return solid.useLiveQuery({ collections: () => current() as never, query: () => "rows" });
+  });
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  expect([result.data, result.isPending, result.error]).toEqual([undefined, true, undefined]);
+  answer(["todos"]);
+  await vi.waitFor(() => expect(result.data).toBe("rows"));
 });
 
 /** An app with a scoped provider; its content shows a number that is new for each mount. */

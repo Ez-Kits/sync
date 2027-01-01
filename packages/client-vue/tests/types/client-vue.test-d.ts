@@ -54,6 +54,16 @@ test("useLiveQuery infers the query result and adapter types", () => {
     },
   });
 
+  vue.useLiveQuery({ collections: () => ["todos", "tags"], query: () => 1 });
+  vue.usePullState(() => ["todos"]);
+  // @ts-expect-error only known collections have a pull state
+  vue.usePullState(() => ["projects"]);
+  vue.useLiveQuery({
+    // @ts-expect-error live queries only watch known collections
+    collections: () => ["projects"],
+    query: () => 1,
+  });
+
   vue.useLiveQuery({
     // @ts-expect-error live queries only watch known collections
     collections: ["projects"],

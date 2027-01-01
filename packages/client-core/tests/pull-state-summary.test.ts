@@ -24,6 +24,12 @@ test("combines every collection, or the requested ones", () => {
     progress: { pulled: 2, total: undefined },
     collections: { todos, notes },
   });
+  expect(summarizePullState({ todos, notes }, () => ["todos"])).toEqual(
+    summarizePullState({ todos, notes }, ["todos"]),
+  );
+  expect(summarizePullState({ todos, notes }, () => undefined)).toEqual(
+    summarizePullState({ todos, notes }),
+  );
   expect(summarizePullState({ todos, notes }, ["todos"])).toEqual({
     available: true,
     caughtUp: true,

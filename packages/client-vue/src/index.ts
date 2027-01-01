@@ -21,9 +21,11 @@ import {
   onScopeDispose,
   provide,
   shallowRef,
+  toValue,
   watch,
   watchEffect,
   type InjectionKey,
+  type MaybeRefOrGetter,
   type PropType,
 } from "vue";
 import type {
@@ -149,6 +151,7 @@ function createComposables<
     const error = shallowRef<Error>();
     const stop = observeLiveQuery(useSyncClient(), {
       ...options,
+      collections: () => toValue(options.collections),
       track,
       onState: (state) => {
         data.value = state.data;
@@ -173,13 +176,13 @@ function createComposables<
   }
 
   function usePullState<N extends CollectionNames<C>>(
-    collections?: readonly N[],
+    collections?: MaybeRefOrGetter<readonly N[] | undefined>,
   ): UsePullStateResult<N> {
     const client = useSyncClient();
     const state = shallowRef(client.getPullState());
     onScopeDispose(client.subscribePullState((next) => (state.value = next)));
     return computedRefs(
-      () => summarizePullState(state.value, collections),
+      () => summarizePullState(state.value, () => toValue(collections)),
       ["available", "caughtUp", "hasRemoteData", "progress", "collections"],
     );
   }

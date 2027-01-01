@@ -16,6 +16,7 @@ export interface CreateSyncClientReactResult<
   TCheckpoint = InferCheckpointMap<C>,
 > {
   syncClient: SyncClient<C, DB, TCheckpoint>;
+  /** Optional: without it, the hooks use `syncClient` as well. */
   SyncClientProvider: ComponentType<{
     children: ReactNode;
   }>;

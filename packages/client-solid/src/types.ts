@@ -31,9 +31,11 @@ export interface SyncClientSolidFunctions<
   usePendingWrites: () => UsePendingWritesResult<CollectionNames<C>>;
   /**
    * The pull state of `collections` (default: every pulled one) combined, kept current; see
-   * `subscribePullState`.
+   * `subscribePullState`. A function follows names that change.
    */
-  usePullState: <N extends CollectionNames<C>>(collections?: readonly N[]) => UsePullStateResult<N>;
+  usePullState: <N extends CollectionNames<C>>(
+    collections?: readonly N[] | (() => readonly N[] | undefined),
+  ) => UsePullStateResult<N>;
 }
 
 export interface CreateSyncClientSolidResult<
@@ -85,8 +87,11 @@ export interface UseLiveQueryOptions<
   DB extends BaseDBAdapter<any, any, any>,
   TResult,
 > {
-  /** Rerun when these change. Default: on any change. */
-  collections?: TCollectionName[];
+  /**
+   * Rerun when these change. Default: on any change. A function follows names that
+   * change.
+   */
+  collections?: TCollectionName[] | (() => TCollectionName[] | undefined);
   /**
    * Reruns whenever the watched collections change. A signal, a prop or other reactive state
    * that it reads before its first `await` is tracked: when it changes, the query reruns at once.

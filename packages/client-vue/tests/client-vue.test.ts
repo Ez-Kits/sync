@@ -1,7 +1,14 @@
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { createApp, defineComponent, h, nextTick, onErrorCaptured, ref, type App } from "vue";
 import { createScopedSyncClientVue, createSyncClientVue } from "../src";
-import { config, manualBackend, scopedConfigs, setReady } from "./helpers";
+import {
+  config,
+  manualBackend,
+  scopedConfigs,
+  setReady,
+  tagCollection,
+  todoCollection,
+} from "./helpers";
 
 const apps: App[] = [];
 
@@ -111,6 +118,29 @@ test("usePullState follows the pull", async () => {
   expect([result.available.value, result.hasRemoteData.value]).toEqual([true, true]);
   expect(result.caughtUp.value).toBe(false);
   expect(Object.keys(result.collections.value)).toEqual(["todos"]);
+});
+
+test("a list of collections from a function follows its changes", async () => {
+  const { syncAdapter } = manualBackend();
+  const collections = [todoCollection, tagCollection];
+  const vue = createSyncClientVue(config({ collections, syncAdapter }));
+  const names = ref(["todos"]);
+  const query = vi.fn(async () => query.mock.calls.length);
+  const { result } = withSetup(() => ({
+    rows: vue.useLiveQuery({ collections: () => names.value as never, query }),
+    pull: vue.usePullState(() => names.value as never),
+  }));
+  await vi.waitFor(() => expect(result.rows.data.value).toBe(1));
+  expect(Object.keys(result.pull.collections.value)).toEqual(["todos"]);
+
+  names.value = ["tags"];
+  await vi.waitFor(() => expect(result.rows.data.value).toBe(2));
+  expect(Object.keys(result.pull.collections.value)).toEqual(["tags"]);
+  await vue.syncClient.collections.todos!.insert({ id: "a" } as never);
+  await vue.syncClient.collections.tags!.insert({ id: "b" } as never);
+  await vi.waitFor(() => expect(result.rows.data.value).toBe(3));
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  expect(query).toHaveBeenCalledTimes(3);
 });
 
 /** An app with a scoped provider; its content shows a number that is new for each mount. */

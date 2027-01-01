@@ -1,7 +1,14 @@
 import { flushSync, mount, unmount, type Component } from "svelte";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import { createScopedSyncClientSvelte, createSyncClientSvelte } from "../src";
-import { config, manualBackend, scopedConfigs, setReady } from "./helpers";
+import {
+  config,
+  manualBackend,
+  scopedConfigs,
+  setReady,
+  tagCollection,
+  todoCollection,
+} from "./helpers";
 import Output from "./Output.svelte";
 import Scoped from "./Scoped.svelte";
 import Setup from "./Setup.svelte";
@@ -125,6 +132,29 @@ test("usePullState follows the pull", async () => {
   await vi.waitFor(() => expect(result.progress.total).toBe(5));
   expect(result).toMatchObject({ available: true, hasRemoteData: true, caughtUp: false });
   expect(Object.keys(result.collections)).toEqual(["todos"]);
+});
+
+test("a list of collections from a function follows its changes", async () => {
+  const { syncAdapter } = manualBackend();
+  const collections = [todoCollection, tagCollection];
+  const svelte = createSyncClientSvelte(config({ collections, syncAdapter }));
+  let names = $state(["todos"]);
+  const query = vi.fn(async () => query.mock.calls.length);
+  const { result } = withSetup(() => ({
+    rows: svelte.useLiveQuery({ collections: () => names as never, query }),
+    pull: svelte.usePullState(() => names as never),
+  }));
+  await vi.waitFor(() => expect(result.rows.data).toBe(1));
+  expect(Object.keys(result.pull.collections)).toEqual(["todos"]);
+
+  names = ["tags"];
+  await vi.waitFor(() => expect(result.rows.data).toBe(2));
+  expect(Object.keys(result.pull.collections)).toEqual(["tags"]);
+  await svelte.syncClient.collections.todos!.insert({ id: "a" } as never);
+  await svelte.syncClient.collections.tags!.insert({ id: "b" } as never);
+  await vi.waitFor(() => expect(result.rows.data).toBe(3));
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  expect(query).toHaveBeenCalledTimes(3);
 });
 
 /** An app with a scoped provider; its content shows a number that is new for each mount. */
