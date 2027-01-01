@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.2](https://github.com/Ez-Kits/sync/compare/sync-client-storage-better-sqlite3-v0.1.1...sync-client-storage-better-sqlite3-v0.1.2) (2027-01-01)
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * devDependencies
+    * @ez-kits/sync-client-core bumped to 0.5.2
+    * @ez-kits/sync-client-drizzle-adapter bumped to 0.5.2
+  * peerDependencies
+    * @ez-kits/sync-client-core bumped to 0.5.2
+
 ## [0.1.1](https://github.com/Ez-Kits/sync/compare/sync-client-storage-better-sqlite3-v0.1.0...sync-client-storage-better-sqlite3-v0.1.1) (2026-12-27)
 
 

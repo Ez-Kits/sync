@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.3](https://github.com/Ez-Kits/sync/compare/sync-durable-object-v0.2.2...sync-durable-object-v0.2.3) (2027-01-01)
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * devDependencies
+    * @ez-kits/sync-client-core bumped to 0.5.2
+    * @ez-kits/sync-client-storage-sqljs bumped to 0.1.4
+  * peerDependencies
+    * @ez-kits/sync-client-core bumped to 0.5.2
+
 ## [0.2.2](https://github.com/Ez-Kits/sync/compare/sync-durable-object-v0.2.1...sync-durable-object-v0.2.2) (2026-12-29)
 
 
