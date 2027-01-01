@@ -84,7 +84,7 @@ const dbAdapter = createDrizzleSqliteDBAdapter({ dbStorage, collections: [todosC
 export const client = createSyncClient({ collections: [todosCollection], dbAdapter });
 ```
 
-From here on nothing is specific to Electron: collections, live queries, React hooks and sync adapters are the same as in a browser app.
+From here on nothing is specific to Electron: collections, live queries, sync adapters and the [functions for your components](components.md) are the same as in a browser app. To use those, call the function of your framework's package here in place of `createSyncClient`. It takes the same options.
 
 ## Load your page over a custom protocol
 

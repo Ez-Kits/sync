@@ -1,5 +1,6 @@
 ---
 title: React
+frameworks: [react]
 description: "The provider and hooks of @ez-kits/sync-client-react."
 ---
 
@@ -9,7 +10,7 @@ React bindings: a provider and typed hooks for one sync client, or for one clien
 npm install @ez-kits/sync-client-react
 ```
 
-See the [React guide](../guides/react.md) for usage patterns.
+See [Use it in your components](../guides/components.md) for usage patterns.
 
 ## `createSyncClientReact`
 

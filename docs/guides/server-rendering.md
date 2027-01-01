@@ -1,18 +1,21 @@
 ---
-title: Next.js and server rendering
+title: Server rendering
 description: Render the page on the server, and open the database in the browser.
 demo: false
 ---
 
 The database of Ez Sync is in the browser. A server that renders your page has no Web Workers and no IndexedDB, and it does not know the user's local rows. So let the server render the page around your data, and load everything that uses Ez Sync in the browser only.
 
-This page uses Next.js with the App Router. The rule is the same for other frameworks.
+:::only{react}
+This page uses Next.js with the App Router. The rule is the same for [other frameworks](#other-frameworks).
+:::
 
+:::only{react}
 ## Set up Next.js
 
-Follow steps 1 to 5 of the [React quick start](../getting-started/quick-start-react.md) in your Next.js project. One file is different. Next.js has no `?url` import, so the worker gets the address of sql.js's `.wasm` file with `new URL`:
+Follow steps 1 to 5 of the [quick start](../getting-started/quick-start-components.md) in your Next.js project. One file is different. Next.js has no `?url` import, so the worker gets the address of sql.js's `.wasm` file with `new URL`:
 
-```ts file=src/db/worker.ts
+```ts framework=react file=src/db/worker.ts
 import { startDBStorageWorker } from "@ez-kits/sync-client-core";
 import {
   destroySqlJsDatabase,
@@ -39,7 +42,7 @@ startDBStorageWorker<SqlJsEngineOptions>({
 
 Put the component that reads your data in a file of its own. This is the app of the quick start:
 
-```tsx file=src/app/Todos.tsx
+```tsx framework=react file=src/app/Todos.tsx
 import { type Todo, todos } from "../db/schema";
 import { SyncClientProvider, useLiveQuery, useSyncClient } from "../sync";
 
@@ -110,7 +113,7 @@ function TodoItem({ todo }: { todo: Todo }) {
 
 Load it with `ssr: false`. That is allowed only in a client component, so it needs a small file between the page and the component:
 
-```tsx file=src/app/TodosLoader.tsx
+```tsx framework=react file=src/app/TodosLoader.tsx
 "use client";
 
 import dynamic from "next/dynamic";
@@ -123,7 +126,7 @@ export const Todos = dynamic(() => import("./Todos"), {
 
 The page itself stays a server component:
 
-```tsx file=src/app/page.tsx
+```tsx framework=react file=src/app/page.tsx
 import { Todos } from "./TodosLoader";
 
 export default function Page() {
@@ -140,6 +143,7 @@ The server sends the heading and "Loading". The browser then opens the database 
 
 > [!WARNING]
 > **`"use client"` alone is not enough.** Next.js renders client components on the server too, so `sync.ts` would run there. Import `sync.ts` only from files that are loaded with `ssr: false`.
+:::
 
 ## Other frameworks
 
@@ -150,7 +154,7 @@ Import the module that creates the client only in code that never runs on the se
 - In **Astro**, use `client:only` on the component.
 - Anywhere, `await import("./sync")` inside a function that runs after the page has loaded.
 
-Only the Next.js version on this page was tested.
+Only the Next.js version was tested. Its steps are on this page when you choose React.
 
 ## Content that has to be in the HTML
 
@@ -158,5 +162,5 @@ A search engine or a link preview sees only what the server renders. For a publi
 
 ## Next
 
-- [Use it with React](react.md)
+- [Use it in your components](components.md)
 - [Fix common problems](troubleshooting.md)

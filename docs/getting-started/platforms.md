@@ -10,16 +10,15 @@ Ez Sync has two kinds of libraries, and they have different APIs:
 
 They sync with each other. A phone and a browser can share the same data through the same backend.
 
-The menu beside each page shows the guides of one platform. Choose another under **Platform** at the top of it.
+The menu beside each page shows the guides of one platform. Choose another under **Platform** at the top of it. On the web, in Electron and in Tauri, you can choose your framework there too.
 
 ## Start here
 
 | Your app | First steps | All guides |
 | --- | --- | --- |
-| Web, any framework | [TypeScript quick start](quick-start.md) | [Installation](installation.md) |
-| Web, React | [React quick start](quick-start-react.md) | [Use it with React](../guides/react.md) |
-| Web, Vue or Svelte | [TypeScript quick start](quick-start.md) | [Vue, Svelte and other frameworks](../guides/other-frameworks.md) |
-| Next.js | [React quick start](quick-start-react.md) | [Next.js and server rendering](../guides/server-rendering.md) |
+| Web, without a framework or with another one | [TypeScript quick start](quick-start.md) | [Other frameworks](../guides/other-frameworks.md) |
+| Web, with React, Vue, Svelte or Solid | [Quick start with components](quick-start-components.md) | [Use it in your components](../guides/components.md) |
+| Next.js, Nuxt, SvelteKit and others with a server | [Quick start with components](quick-start-components.md) | [Server rendering](../guides/server-rendering.md) |
 | Electron | [Electron](../guides/electron.md) | Same as the web |
 | Tauri 2 on a computer | [Tauri](../guides/tauri.md) | Same as the web |
 | iPhone, iPad, Mac | [iOS quick start](../ios/quick-start.md) | [Reading data](../ios/reading-data.md) and the pages after it |

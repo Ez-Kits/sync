@@ -15,9 +15,9 @@
         "page": "backends/overview"
       },
       {
-        "title": "Live queries in React",
-        "text": "A hook that runs your query again when the data changes, in every tab.",
-        "page": "guides/react"
+        "title": "Live queries in components",
+        "text": "React, Vue, Svelte and Solid run your query again when the data changes, in every tab.",
+        "page": "guides/components"
       },
       {
         "title": "All or nothing",
@@ -44,14 +44,20 @@
       "id": "web",
       "name": "Web",
       "frameworks": [
-        "react"
+        "react",
+        "vue",
+        "svelte",
+        "solid"
       ]
     },
     {
       "id": "desktop",
       "name": "Electron and Tauri",
       "frameworks": [
-        "react"
+        "react",
+        "vue",
+        "svelte",
+        "solid"
       ]
     },
     {
@@ -86,7 +92,7 @@
       "pages": [
         "getting-started/installation",
         "getting-started/quick-start",
-        "getting-started/quick-start-react"
+        "getting-started/quick-start-components"
       ]
     },
     {
@@ -135,7 +141,7 @@
         "guides/database-schema",
         "guides/collections-and-writes",
         "guides/reading-data",
-        "guides/react",
+        "guides/components",
         "guides/other-frameworks",
         "guides/server-rendering",
         "guides/syncing",
@@ -158,7 +164,7 @@
         "guides/database-schema",
         "guides/collections-and-writes",
         "guides/reading-data",
-        "guides/react",
+        "guides/components",
         "guides/other-frameworks",
         "guides/syncing",
         "guides/accounts",
@@ -267,6 +273,9 @@
       "pages": [
         "api/core",
         "api/react",
+        "api/vue",
+        "api/svelte",
+        "api/solid",
         "api/storage",
         "api/contracts",
         "api/drizzle-adapter",
@@ -289,6 +298,9 @@
       "pages": [
         "api/core",
         "api/react",
+        "api/vue",
+        "api/svelte",
+        "api/solid",
         "api/storage",
         "api/contracts",
         "api/drizzle-adapter",
@@ -335,6 +347,8 @@
   "redirects": {
     "guides/ios": "ios/quick-start",
     "guides/android": "android/quick-start",
-    "guides/react-native": "react-native/quick-start"
+    "guides/react-native": "react-native/quick-start",
+    "guides/react": "guides/components",
+    "getting-started/quick-start-react": "getting-started/quick-start-components"
   }
 }

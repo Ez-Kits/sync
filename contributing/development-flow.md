@@ -52,23 +52,24 @@ Run `vp install` again after every pull from `main`: it also rebuilds the WASM a
 
 ## 3. Find your way around
 
-| Path                                                  | What lives there                                                                   |
-| ----------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `crates/ezsync-core`                                  | every sync rule, with no I/O; `no_std`. Start with `crates/README.md`              |
-| `crates/ezsync-wasm`                                  | the browser bindings, and their tests on sql.js and PGlite                         |
-| `crates/ezsync`                                       | the native Rust client (rusqlite, tokio, Durable Object transport)                 |
-| `crates/ezsync-mobile`                                | the iOS and Android libraries, and the bridge between them and `crates/ezsync`     |
-| `packages/client-react-native`                        | the React Native package, on the messages of `crates/ezsync-mobile/src/bridge.rs`  |
-| `packages/client-storage-tauri`                       | the Tauri plugin: its Rust crate in `src`, its npm package in `guest-js`           |
-| `crates/ezsync-conformance/scenarios`                 | JSON scenarios every runtime must pass                                             |
-| `packages/client-core`                                | the public TypeScript API, leader election, and the host the WASM engine runs on   |
-| `packages/client-storage-*`                           | database engines: in a worker for browsers, native SQLite for Node.js and Electron |
-| `packages/client-drizzle`, `client-typeorm`           | ORM adapters                                                                       |
-| `packages/client-firebase`, `sync-durable-object`     | sync backends                                                                      |
-| `packages/client-react`, `client-conflict-resolution` | React hooks, ready-made conflict policies                                          |
-| `examples/`                                           | todo apps that use the packages from the workspace                                 |
-| `docs/`                                               | user docs; `architecture.md` holds the design decisions (ADRs)                     |
-| `scripts/`                                            | WASM build and size check, benchmark, test fixtures                                |
+| Path                                                 | What lives there                                                                   |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `crates/ezsync-core`                                 | every sync rule, with no I/O; `no_std`. Start with `crates/README.md`              |
+| `crates/ezsync-wasm`                                 | the browser bindings, and their tests on sql.js and PGlite                         |
+| `crates/ezsync`                                      | the native Rust client (rusqlite, tokio, Durable Object transport)                 |
+| `crates/ezsync-mobile`                               | the iOS and Android libraries, and the bridge between them and `crates/ezsync`     |
+| `packages/client-react-native`                       | the React Native package, on the messages of `crates/ezsync-mobile/src/bridge.rs`  |
+| `packages/client-storage-tauri`                      | the Tauri plugin: its Rust crate in `src`, its npm package in `guest-js`           |
+| `crates/ezsync-conformance/scenarios`                | JSON scenarios every runtime must pass                                             |
+| `packages/client-core`                               | the public TypeScript API, leader election, and the host the WASM engine runs on   |
+| `packages/client-storage-*`                          | database engines: in a worker for browsers, native SQLite for Node.js and Electron |
+| `packages/client-drizzle`, `client-typeorm`          | ORM adapters                                                                       |
+| `packages/client-firebase`, `sync-durable-object`    | sync backends                                                                      |
+| `packages/client-react`, `-vue`, `-svelte`, `-solid` | functions for components, on `packages/client-core/src/bindings`                   |
+| `packages/client-conflict-resolution`                | ready-made conflict policies                                                       |
+| `examples/`                                          | todo apps that use the packages from the workspace                                 |
+| `docs/`                                              | user docs; `architecture.md` holds the design decisions (ADRs)                     |
+| `scripts/`                                           | WASM build and size check, benchmark, test fixtures                                |
 
 ## 4. Make a change
 
