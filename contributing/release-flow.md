@@ -40,7 +40,7 @@ The crates in `crates/` release together under one version and one changelog (`c
 - `version` in `[workspace.package]` and the `ezsync-*` dependencies in the root `Cargo.toml`, and the `ezsync-macros` dependency in `crates/ezsync/Cargo.toml` (each line marked `# x-release-please-version`),
 - the `ezsync*` entries in `Cargo.lock`.
 
-Keep the `# x-release-please-version` markers when you edit those lines, and never change the versions by hand. A new workspace crate that depends on another one needs the same marker on that dependency line, and a new crate to publish must be added to the `publish-crates` job (see step 7).
+Keep the `# x-release-please-version` markers when you edit those lines, and never change the versions by hand. A new workspace crate that depends on another one needs the same marker on that dependency line, and a crate that should stay internal needs `publish = false`: every other crate is published (see step 7).
 
 The crates are not in `.release-please-manifest.json` until their first release. That first release uses `initial-version` (0.5.0) from `release-please-config.json`, so they start at the same version as the npm packages of the Rust rewrite.
 
@@ -99,21 +99,25 @@ Run the `Docs` workflow by hand on `main`, once the versions are on npm. It copi
 
 When the crates were part of the release, the `publish-crates` job runs alongside the npm job:
 
-1. runs `cargo test --workspace`,
-2. gets a short-lived crates.io token through [trusted publishing](https://crates.io/docs/trusted-publishing) (`rust-lang/crates-io-auth-action`), with no stored secret,
-3. publishes `ezsync-core`, `ezsync-protocol`, `ezsync-macros` and `ezsync`, in that order, each after its dependencies. A version that is already on crates.io is skipped, so the job is safe to rerun.
+1. looks up every crate on crates.io, and stops if a new crate has no token to publish with,
+2. runs `cargo test --workspace`,
+3. publishes the crates with `scripts/publish-crates.mjs`, each after its dependencies. A version that is already on crates.io is skipped, so the job is safe to rerun.
+
+The `publish-tauri-plugin` job does the same for `tauri-plugin-ezsync` when `packages/client-storage-tauri` was released. The job picks the way to sign in for each crate:
+
+| The crate               | Signs in with                                                                                                                             |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| is not on crates.io yet | the repository secret `CARGO_REGISTRY_TOKEN`                                                                                              |
+| is already on crates.io | [trusted publishing](https://crates.io/docs/trusted-publishing), a short-lived token for this workflow, even while the secret is also set |
 
 Unlike npm, crates.io has no staging: the crates are live as soon as the job passes. Check them on [crates.io/crates/ezsync](https://crates.io/crates/ezsync) and [docs.rs/ezsync](https://docs.rs/ezsync).
 
 `ezsync-wasm` and `ezsync-conformance` are internal (`publish = false`) and do not go to crates.io; the WASM ships inside the npm package.
 
-#### One-time setup for maintainers
+#### Setup for a new crate
 
-Trusted publishing only works for crates that already exist, so the first release needs a token:
-
-1. Before the first crate release, add a crates.io API token with the `publish-new` and `publish-update` scopes as the repository secret `CARGO_REGISTRY_TOKEN`. The job uses it instead of trusted publishing while it is set.
-2. After the first release, on crates.io open each of the four crates, then **Settings → Trusted Publishing**, and add the GitHub repository `Ez-Kits/sync` with the workflow `release.yml`.
-3. Delete the `CARGO_REGISTRY_TOKEN` secret and revoke the token. Later releases use trusted publishing only.
+1. Before its first release, make sure the repository secret `CARGO_REGISTRY_TOKEN` holds a crates.io API token with the `publish-new` scope. It needs no other scope, and can stay for the next new crate until it expires.
+2. After its first release, open the crate on crates.io, then **Settings → Trusted Publishing**, and add the GitHub repository `Ez-Kits/sync` with the workflow `release.yml`. Until then, its next version is refused.
 
 ### 8. Publish the mobile libraries
 
@@ -143,12 +147,12 @@ There are no maintenance branches: fixes go to the latest version on `main`.
 
 ## When something goes wrong
 
-| Problem                                       | What to do                                                                                                                                        |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The publish job failed for one package        | it stages the others and fails at the end; fix the cause and rerun the job. Published and staged versions are skipped                             |
-| The publish-crates job failed                 | fix the cause and rerun it; crates already published are skipped. If trusted publishing is refused, check the crate's Trusted Publishing settings |
-| A broken crate version reached crates.io      | ship a `fix` release and yank the broken one with `cargo yank --version <version> <crate>`                                                        |
-| A version was released with a wrong changelog | edit the GitHub release notes and the `CHANGELOG.md` in a `docs` PR; do not move the tag                                                          |
-| A broken version reached npm                  | ship a `fix` release; deprecate the broken one with `npm deprecate <package>@<version> "<reason>"`. Do not unpublish                              |
-| A change should have released but did not     | its title had a non-releasing type; add a `BEGIN_COMMIT_OVERRIDE` block with the right title to that merged PR's description (see step 2)         |
-| release-please opened no release PR           | only non-releasing commits landed since the last release; that is expected                                                                        |
+| Problem                                       | What to do                                                                                                                                |
+| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| The publish job failed for one package        | it stages the others and fails at the end; fix the cause and rerun the job. Published and staged versions are skipped                     |
+| A crate job failed                            | fix the cause and rerun it; crates already published are skipped. The error names the crate and the setting to check                      |
+| A broken crate version reached crates.io      | ship a `fix` release and yank the broken one with `cargo yank --version <version> <crate>`                                                |
+| A version was released with a wrong changelog | edit the GitHub release notes and the `CHANGELOG.md` in a `docs` PR; do not move the tag                                                  |
+| A broken version reached npm                  | ship a `fix` release; deprecate the broken one with `npm deprecate <package>@<version> "<reason>"`. Do not unpublish                      |
+| A change should have released but did not     | its title had a non-releasing type; add a `BEGIN_COMMIT_OVERRIDE` block with the right title to that merged PR's description (see step 2) |
+| release-please opened no release PR           | only non-releasing commits landed since the last release; that is expected                                                                |
