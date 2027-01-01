@@ -3,7 +3,7 @@ title: Installation
 description: "Install the web client: one command for most apps, and the other choices."
 ---
 
-This page is for the web client. For a phone app, go to [iOS](../guides/ios.md), [Android](../guides/android.md) or [React Native](../guides/react-native.md). [Electron](../guides/electron.md) and [Tauri](../guides/tauri.md) have their own first page too.
+This page is for the web client. For a phone app, go to [iOS](../ios/quick-start.md), [Android](../android/quick-start.md) or [React Native](../react-native/quick-start.md). [Electron](../guides/electron.md) and [Tauri](../guides/tauri.md) have their own first page too.
 
 ## Install the recommended packages
 

@@ -164,7 +164,7 @@ const client = createSyncClient({ collections, dbAdapter, syncAdapter });
 client.startSync();
 ```
 
-Mobile apps connect to the same server: see [iOS](../guides/ios.md#step-5%3A-sync), [Android](../guides/android.md#step-5%3A-sync) and [React Native](../guides/react-native.md#step-4%3A-sync).
+Mobile apps connect to the same server: see [iOS](../ios/quick-start.md#step-5%3A-sync), [Android](../android/quick-start.md#step-5%3A-sync) and [React Native](../react-native/quick-start.md#step-4%3A-sync).
 
 `getToken` is called on every connect and every HTTP request, so return a fresh token each time (most auth SDKs cache and refresh for you). Create the client after sign-in; when the user changes, `dispose()` it and create a new one on a new storage `key`. See [Accounts](../guides/accounts.md).
 

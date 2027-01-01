@@ -22,9 +22,9 @@ The menu beside each page shows the guides of one platform. Choose another under
 | Next.js | [React quick start](quick-start-react.md) | [Next.js and server rendering](../guides/server-rendering.md) |
 | Electron | [Electron](../guides/electron.md) | Same as the web |
 | Tauri 2 on a computer | [Tauri](../guides/tauri.md) | Same as the web |
-| iPhone, iPad, Mac | [iOS quick start](../guides/ios.md) | [Reading data](../ios/reading-data.md) and the pages after it |
-| Android | [Android quick start](../guides/android.md) | [Reading data](../android/reading-data.md) and the pages after it |
-| React Native, Expo | [React Native quick start](../guides/react-native.md) | [Reading data](../react-native/reading-data.md) and the pages after it |
+| iPhone, iPad, Mac | [iOS quick start](../ios/quick-start.md) | [Reading data](../ios/reading-data.md) and the pages after it |
+| Android | [Android quick start](../android/quick-start.md) | [Reading data](../android/reading-data.md) and the pages after it |
+| React Native, Expo | [React Native quick start](../react-native/quick-start.md) | [Reading data](../react-native/reading-data.md) and the pages after it |
 
 > [!WARNING]
 > The iOS, Android and React Native libraries are finished but not released yet. Until they are, build them from the source, as their example apps do.

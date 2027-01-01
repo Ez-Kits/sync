@@ -33,12 +33,12 @@ These rules prevent the most common mistakes in an app that uses Ez Sync. Give t
 
 - Use `@ez-kits/sync-client-react-native`, and nothing else from Ez Sync. It has native code, so it does not run in Expo Go.
 - Tables are optional. To query with SQL or Drizzle, declare them in `migrations`. Never edit a step that users have. Add a new one.
-- Read with `useLiveQuery` or `client.query`. They take SQL, or a Drizzle query. See [React Native](../guides/react-native.md).
+- Read with `useLiveQuery` or `client.query`. They take SQL, or a Drizzle query. See [React Native](../react-native/quick-start.md).
 - There is no Firebase adapter. Sync with a Durable Object, or [write an adapter](../react-native/own-server.md).
 
 ## iOS
 
-- Use the Swift package `EzSync`. A row is a struct that conforms to `SyncRecord`. See [iOS](../guides/ios.md).
+- Use the Swift package `EzSync`. A row is a struct that conforms to `SyncRecord`. See [iOS](../ios/quick-start.md).
 - Open one client for each file, and keep it as long as the user is signed in. Opening the same file twice fails.
 - Never hide errors with `try?`. A failed write is not saved.
 - Tables are optional. To query with SQL, declare them in `migrations`. Never edit a step that users have. Add a new one.
@@ -46,7 +46,7 @@ These rules prevent the most common mistakes in an app that uses Ez Sync. Give t
 
 ## Android
 
-- Use `org.ez-kits:ezsync-android`. A row is a `@Serializable` data class. See [Android](../guides/android.md).
+- Use `org.ez-kits:ezsync-android`. A row is a `@Serializable` data class. See [Android](../android/quick-start.md).
 - Open one client for each file, in the `Application` or a singleton, and not in an activity. Opening the same file twice fails.
 - Tables are optional. To query with SQL, declare them in `migrations`. Never edit a step that users have. Add a new one.
 - There is no Firebase adapter. Sync with a `DurableObject`, or [write an adapter](../android/own-server.md).

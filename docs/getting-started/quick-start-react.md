@@ -9,7 +9,7 @@ In this guide you build a small React app that:
 2. updates live in every open tab,
 3. then syncs with Cloud Firestore.
 
-Without React, follow the [TypeScript quick start](quick-start.md). For a phone app, see [React Native](../guides/react-native.md). The demo at the end of this page is what you will build.
+Without React, follow the [TypeScript quick start](quick-start.md). For a phone app, see [React Native](../react-native/quick-start.md). The demo at the end of this page is what you will build.
 
 ## Start a project
 

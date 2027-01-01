@@ -39,17 +39,20 @@
   "status": "0.5, API may still change",
   "package": "@ez-kits/sync-client-{framework}",
   "repository": "https://github.com/Ez-Kits/sync",
-  "frameworks": [
-    "react"
-  ],
   "platforms": [
     {
       "id": "web",
-      "name": "Web"
+      "name": "Web",
+      "frameworks": [
+        "react"
+      ]
     },
     {
       "id": "desktop",
-      "name": "Electron and Tauri"
+      "name": "Electron and Tauri",
+      "frameworks": [
+        "react"
+      ]
     },
     {
       "id": "ios",
@@ -102,7 +105,7 @@
         "ios"
       ],
       "pages": [
-        "guides/ios"
+        "ios/quick-start"
       ]
     },
     {
@@ -111,7 +114,7 @@
         "android"
       ],
       "pages": [
-        "guides/android"
+        "android/quick-start"
       ]
     },
     {
@@ -120,7 +123,7 @@
         "react-native"
       ],
       "pages": [
-        "guides/react-native"
+        "react-native/quick-start"
       ]
     },
     {
@@ -329,5 +332,9 @@
       ]
     }
   ],
-  "redirects": {}
+  "redirects": {
+    "guides/ios": "ios/quick-start",
+    "guides/android": "android/quick-start",
+    "guides/react-native": "react-native/quick-start"
+  }
 }

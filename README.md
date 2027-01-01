@@ -2,7 +2,7 @@
 
 Ez Sync is a modular, local-first sync engine for the web, Electron, Tauri, iOS, Android and React Native. Your app reads and writes data on the device, so it works offline and responds instantly. Ez Sync records every local change, pushes it to your backend when it can, and pulls remote changes back in, across every open tab.
 
-New here? [Choose your platform](https://ez-kits.org/sync/react/getting-started/platforms), and follow its quick start.
+New here? [Choose your platform](https://ez-kits.org/sync/web/react/getting-started/platforms), and follow its quick start.
 
 On the web, you pick each piece separately: the local database engine, the ORM you query it with, and the backend you sync to. The core depends on none of them.
 
@@ -58,11 +58,11 @@ client.startSync();
 
 Mobile apps use one library with the same engine:
 
-| Library                             | For                                                                              |
-| ----------------------------------- | -------------------------------------------------------------------------------- |
-| `EzSync` (Swift package)            | [iOS](https://ez-kits.org/sync/react/guides/ios) apps in Swift                   |
-| `org.ez-kits:ezsync-android`        | [Android](https://ez-kits.org/sync/react/guides/android) apps in Kotlin          |
-| `@ez-kits/sync-client-react-native` | [React Native](https://ez-kits.org/sync/react/guides/react-native) and Expo apps |
+| Library                             | For                                                                             |
+| ----------------------------------- | ------------------------------------------------------------------------------- |
+| `EzSync` (Swift package)            | [iOS](https://ez-kits.org/sync/ios/quick-start) apps in Swift                   |
+| `org.ez-kits:ezsync-android`        | [Android](https://ez-kits.org/sync/android/quick-start) apps in Kotlin          |
+| `@ez-kits/sync-client-react-native` | [React Native](https://ez-kits.org/sync/react-native/quick-start) and Expo apps |
 
 A typical web app installs the core, one DB adapter, one storage engine and one sync adapter. Your app configures authentication and security rules for its backend; Ez Sync does not manage them.
 

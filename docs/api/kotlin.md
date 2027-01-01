@@ -9,7 +9,7 @@ val client = SyncClient.open(context, "app.db", listOf(todos), listOf(server))
 client.start()
 ```
 
-New here? Start with the [Android quick start](../guides/android.md).
+New here? Start with the [Android quick start](../android/quick-start.md).
 
 ## `syncCollection`
 

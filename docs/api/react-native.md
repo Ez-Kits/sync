@@ -16,7 +16,7 @@ const client = createSyncClient({
 client.start();
 ```
 
-New here? Start with the [React Native quick start](../guides/react-native.md).
+New here? Start with the [React Native quick start](../react-native/quick-start.md).
 
 ## `syncCollection`
 

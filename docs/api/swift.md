@@ -9,7 +9,7 @@ let client = try await SyncClient.open(.file("app.db"), collections: [Todo.self]
 client.start()
 ```
 
-New here? Start with the [iOS quick start](../guides/ios.md).
+New here? Start with the [iOS quick start](../ios/quick-start.md).
 
 ## `SyncRecord`
 

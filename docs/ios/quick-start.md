@@ -48,7 +48,7 @@ struct Todo: SyncRecord, Identifiable, Equatable {
 }
 ```
 
-The key is `id`, unless you [name other fields](../ios/saving-data.md#use-a-key-of-several-fields). The property names must match the ones on the server.
+The key is `id`, unless you [name other fields](saving-data.md#use-a-key-of-several-fields). The property names must match the ones on the server.
 
 ## Step 3: open the client
 
@@ -145,7 +145,7 @@ Run the app, add a few todos, and start it again. They are still there.
 
 ## Step 5: sync
 
-The server that comes with Ez Sync runs on Cloudflare: see [Durable Objects](../backends/durable-objects.md). One server can serve your iOS, Android and web apps. For any other backend, [write an adapter](../ios/own-server.md).
+The server that comes with Ez Sync runs on Cloudflare: see [Durable Objects](../backends/durable-objects.md). One server can serve your iOS, Android and web apps. For any other backend, [write an adapter](own-server.md).
 
 Pass the server to `open`, in place of the call in step 3:
 
@@ -167,10 +167,10 @@ Run the app again. The todos that you added before are sent too, and a todo that
 
 ## Next steps
 
-- [Show data](../ios/reading-data.md): one row, live lists and the first download.
-- [Query with SQL](../ios/tables-and-sql.md): sort, filter and join on the device.
-- [Save changes](../ios/saving-data.md): several writes at once, or only some fields.
-- [Conflicts and rejected writes](../ios/conflicts-and-rejected-writes.md): when the server disagrees.
-- [Accounts](../ios/accounts.md): sign in, sign out, and one database for each user.
-- [Fix common problems](../ios/testing-and-troubleshooting.md), and test your code.
+- [Show data](reading-data.md): one row, live lists and the first download.
+- [Query with SQL](tables-and-sql.md): sort, filter and join on the device.
+- [Save changes](saving-data.md): several writes at once, or only some fields.
+- [Conflicts and rejected writes](conflicts-and-rejected-writes.md): when the server disagrees.
+- [Accounts](accounts.md): sign in, sign out, and one database for each user.
+- [Fix common problems](testing-and-troubleshooting.md), and test your code.
 - [Swift API](../api/swift.md): everything the package exports.
