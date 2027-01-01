@@ -91,11 +91,11 @@ export function createRestSyncAdapter(server: string, collections: string[]): Sy
 Pass the adapter in `servers`:
 
 ```ts
-import { createSyncClient } from "@ez-kits/sync-client-react-native";
+import { createSyncClientReactNative } from "@ez-kits/sync-client-react-native";
 import { createRestSyncAdapter } from "./restAdapter";
 import { todos } from "./sync";
 
-export const client = createSyncClient({
+export const { syncClient, useRows } = createSyncClientReactNative({
   database: "todos.db",
   collections: [todos],
   servers: [createRestSyncAdapter("https://api.example.com", ["todos"])],
@@ -107,13 +107,13 @@ export const client = createSyncClient({
 A server can sync some of the collections, and one without a list syncs all the others:
 
 ```ts
-import { createSyncClient, durableObject } from "@ez-kits/sync-client-react-native";
+import { createSyncClientReactNative, durableObject } from "@ez-kits/sync-client-react-native";
 import { getIdToken } from "./auth";
 import { members } from "./members";
 import { createRestSyncAdapter } from "./restAdapter";
 import { todos } from "./sync";
 
-export const client = createSyncClient({
+export const { syncClient, useRows } = createSyncClientReactNative({
   database: "todos.db",
   collections: [todos, members],
   servers: [

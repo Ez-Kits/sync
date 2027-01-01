@@ -15,7 +15,7 @@ npm install drizzle-orm@1.0.0-rc.5
 `drizzleCollection` makes a collection from a Drizzle table, and `createDrizzle` reads the client's database:
 
 ```ts file=sync.ts {12,27}
-import { createSyncClient } from "@ez-kits/sync-client-react-native";
+import { createSyncClientReactNative } from "@ez-kits/sync-client-react-native";
 import { createDrizzle, drizzleCollection } from "@ez-kits/sync-client-react-native/drizzle";
 import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
@@ -28,7 +28,7 @@ export const todos = sqliteTable("todos", {
 
 export const todosCollection = drizzleCollection("todos", todos);
 
-export const client = createSyncClient({
+export const { syncClient, useLiveQuery } = createSyncClientReactNative({
   database: "todos.db",
   collections: [todosCollection],
   migrations: [
@@ -41,21 +41,20 @@ export const client = createSyncClient({
   ],
 });
 
-export const db = createDrizzle(client);
+export const db = createDrizzle(syncClient);
 ```
 
 `drizzle-kit generate` writes the SQL of the migrations for you.
 
 ## Use it in a live query
 
-```tsx file=OpenTodos.tsx {9-10}
-import { useLiveQuery } from "@ez-kits/sync-client-react-native";
+```tsx file=OpenTodos.tsx {8-9}
 import { desc, eq } from "drizzle-orm";
 import { Text } from "react-native";
-import { client, db, todos, todosCollection } from "./sync";
+import { db, todos, todosCollection, useLiveQuery } from "./sync";
 
 export function OpenTodos() {
-  const { data = [] } = useLiveQuery(client, {
+  const { data = [] } = useLiveQuery({
     collections: [todosCollection],
     query: () =>
       db.select().from(todos).where(eq(todos.completed, false)).orderBy(desc(todos.updatedAt)),
@@ -64,7 +63,7 @@ export function OpenTodos() {
 }
 ```
 
-`db` only reads. [Save changes](saving-data.md) through `client.collection(todosCollection)`, so that they sync.
+`db` only reads. [Save changes](saving-data.md) through `syncClient.collection(todosCollection)`, so that they sync.
 
 ## Which columns work
 

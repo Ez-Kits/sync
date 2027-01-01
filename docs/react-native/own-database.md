@@ -10,8 +10,12 @@ If your app already uses SQLite, the client can keep everything in that database
 
 With [expo-sqlite](https://docs.expo.dev/versions/latest/sdk/sqlite/), give the client a connection of its own:
 
-```ts file=sync.ts {21,24}
-import { createSyncClient, expoSqliteAdapter, syncCollection } from "@ez-kits/sync-client-react-native";
+```ts file=sync.ts {25,28}
+import {
+  createSyncClientReactNative,
+  expoSqliteAdapter,
+  syncCollection,
+} from "@ez-kits/sync-client-react-native";
 import { openDatabaseSync } from "expo-sqlite";
 
 export interface Todo {
@@ -33,7 +37,7 @@ database.execSync(`CREATE TABLE IF NOT EXISTS todos (
 )`);
 const connection = openDatabaseSync("todos.db", { useNewConnection: true });
 
-export const client = createSyncClient({
+export const { syncClient, useLiveQuery } = createSyncClientReactNative({
   database: expoSqliteAdapter(connection),
   collections: [todos],
 });
@@ -44,12 +48,11 @@ export const client = createSyncClient({
 Read with your own library, also in a live query:
 
 ```tsx file=TodoList.tsx
-import { useLiveQuery } from "@ez-kits/sync-client-react-native";
 import { Text } from "react-native";
-import { client, database, todos } from "./sync";
+import { database, todos, useLiveQuery } from "./sync";
 
 export function TodoList() {
-  const { data = [] } = useLiveQuery(client, {
+  const { data = [] } = useLiveQuery({
     collections: [todos],
     query: () =>
       database.getAllAsync<{ id: string; title: string }>(
@@ -72,4 +75,4 @@ For another library, write a [`DatabaseAdapter`](../api/react-native.md#database
 - **Write synced tables through the client.** A change that you make with your library is saved, but never sent. Other tables are yours.
 - **Do not drop synced tables.** The client would still count the lost rows as downloaded. Delete the whole file instead.
 
-`client.query` and `createDrizzle` are only for the client's own database. Each statement crosses to JavaScript and back, so a large first download takes longer than in the client's own database.
+`syncClient.query` and `createDrizzle` are only for the client's own database. Each statement crosses to JavaScript and back, so a large first download takes longer than in the client's own database.

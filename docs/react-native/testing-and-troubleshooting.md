@@ -27,9 +27,9 @@ Run such tests in the app, on a simulator or a device, with an end-to-end tool s
 The client does not write a log. Print its events while you develop:
 
 ```ts
-import { client } from "./sync";
+import { syncClient } from "./sync";
 
-if (__DEV__) client.subscribe((event) => console.log("sync", event));
+if (__DEV__) syncClient.subscribe((event) => console.log("sync", event));
 ```
 
 ## Writes do not reach the server

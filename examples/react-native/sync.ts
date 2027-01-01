@@ -1,4 +1,4 @@
-import { createSyncClient, durableObject } from "@ez-kits/sync-client-react-native";
+import { createSyncClientReactNative, durableObject } from "@ez-kits/sync-client-react-native";
 import { createDrizzle, drizzleCollection } from "@ez-kits/sync-client-react-native/drizzle";
 import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import { Platform } from "react-native";
@@ -16,8 +16,8 @@ export const todosCollection = drizzleCollection("todos", todos);
 /** `wrangler dev` on this computer, as the simulator and the Android emulator reach it. */
 const host = Platform.OS === "android" ? "10.0.2.2" : "localhost";
 
-/** One client for as long as the app runs. */
-export const client = createSyncClient({
+/** One client for as long as the app runs, and the hooks that use it. */
+export const { syncClient, useLiveQuery, usePendingWrites } = createSyncClientReactNative({
   database: "todos.db",
   collections: [todosCollection],
   // Each one runs once on a device. To change the table later, add another at the end.
@@ -38,7 +38,7 @@ export const client = createSyncClient({
   ],
 });
 
-client.syncWhileVisible();
+syncClient.syncWhileVisible();
 
 /** Reads the client's tables. */
-export const db = createDrizzle(client);
+export const db = createDrizzle(syncClient);
