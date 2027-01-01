@@ -40,11 +40,9 @@ function setup() {
 
 afterEach(() => cleanup());
 
-test("provider exposes its sync client and the hook rejects use outside the provider", () => {
+test("hooks use the one client with and without its provider", () => {
   const { client } = setup();
-  expect(() => renderHook(() => client.useSyncClient())).toThrow(
-    "useSyncClient must be used within",
-  );
+  expect(renderHook(() => client.useSyncClient()).result.current).toBe(client.syncClient);
   function Child() {
     const value = client.useSyncClient();
     return createElement("output", null, value === client.syncClient ? "provided" : "wrong");
@@ -215,6 +213,13 @@ test("scoped provider shows the fallback until the scope's database is ready", a
     await tick();
   });
   expect(screen.getByText("client-1")).toBeTruthy();
+});
+
+test("scoped hooks reject use outside the provider", () => {
+  const react = createScopedSyncClientReact({ createConfig: () => ({}) as never });
+  expect(() => renderHook(() => react.useSyncClient())).toThrow(
+    "useSyncClient must be used within",
+  );
 });
 
 test("switching scope disposes the previous client and remounts children", async () => {

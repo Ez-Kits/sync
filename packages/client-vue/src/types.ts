@@ -8,7 +8,7 @@ import type {
   SyncClientConfig,
 } from "@ez-kits/sync-client-core";
 import type { PullStateSummary, ScopedClientsOptions } from "@ez-kits/sync-client-core/bindings";
-import type { ComputedRef, ShallowRef, VNodeChild } from "vue";
+import type { ComputedRef, MaybeRefOrGetter, ShallowRef, VNodeChild } from "vue";
 
 export interface CreateSyncClientVueOptions<
   C extends CollectionConfigMap,
@@ -27,9 +27,11 @@ export interface SyncClientVueFunctions<
   usePendingWrites: () => UsePendingWritesResult<CollectionNames<C>>;
   /**
    * The pull state of `collections` (default: every pulled one) combined, kept current; see
-   * `subscribePullState`.
+   * `subscribePullState`. A ref or a function follows names that change.
    */
-  usePullState: <N extends CollectionNames<C>>(collections?: readonly N[]) => UsePullStateResult<N>;
+  usePullState: <N extends CollectionNames<C>>(
+    collections?: MaybeRefOrGetter<readonly N[] | undefined>,
+  ) => UsePullStateResult<N>;
 }
 
 export interface CreateSyncClientVueResult<
@@ -88,8 +90,11 @@ export interface UseLiveQueryOptions<
   DB extends BaseDBAdapter<any, any, any>,
   TResult,
 > {
-  /** Rerun when these change. Default: on any change. */
-  collections?: TCollectionName[];
+  /**
+   * Rerun when these change. Default: on any change. A ref or a function follows names that
+   * change.
+   */
+  collections?: MaybeRefOrGetter<TCollectionName[] | undefined>;
   /**
    * Reruns whenever the watched collections change. A ref, a prop or other reactive state
    * that it reads before its first `await` is tracked: when it changes, the query reruns at once.

@@ -507,8 +507,8 @@ A transaction-based push and a stored copy of the server's row were rejected. Th
 **Decision.** The rules are in `@ez-kits/sync-client-core/bindings`, and `sync-client-react`, `-vue`, `-svelte` and `-solid` connect them to their framework.
 
 - **The same names everywhere.** Each package has `createSyncClient<Framework>`, `createScopedSyncClient<Framework>`, `useLiveQuery`, `usePendingWrites`, `usePullState` and `useSyncClient`, so one guide covers all four.
-- **No dependency list outside React.** Vue, Svelte and Solid track what `query` reads before its first `await`, and run it again when that changes. React cannot see these reads, so it keeps `deps`.
-- **No provider for one client.** The functions of `createSyncClientVue` and the others already know their client. Only a client per scope needs a provider. React keeps its provider in both forms, for apps that exist.
+- **No dependency list outside React.** Vue, Svelte and Solid track what `query` reads before its first `await`, and run it again when that changes. React cannot see these reads, so it keeps `deps`. In the same way, a list of `collections` that changes is a new array in React, and a function in the others.
+- **No provider for one client.** The functions of `createSyncClientVue` and the others already know their client. Only a client per scope needs a provider. React still exports a provider for one client, for apps that exist, but its hooks work without it.
 - **Results in the framework's own shape.** Vue returns refs. Svelte and Solid return objects with getters, because a plain value would not update.
 - **One major version of each.** Vue 3.5, Svelte 5 with runes and Solid 2. Solid 2 changed effects and contexts, so one package cannot serve Solid 1 as well.
 - **Svelte ships its components as source**, as Svelte libraries do, built with `svelte-package`. The others are bundled like the rest of the repository.

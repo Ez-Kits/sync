@@ -19,8 +19,10 @@ import {
   createMemo,
   createRoot,
   createSignal,
+  getOwner,
   NotReadyError,
   onCleanup,
+  runWithOwner,
   Show,
   useContext,
   type Element,
@@ -153,35 +155,42 @@ function createPrimitives<
     const [error, setError] = createSignal<Error>();
     /** Why the current run could not finish yet: it read an async value that is not ready. */
     let notReady: NotReadyError | undefined;
+    const read = <T>(get: () => T): T => {
+      notReady = undefined;
+      try {
+        return get();
+      } catch (error) {
+        if (error instanceof NotReadyError) notReady = error;
+        throw error;
+      }
+    };
+    const { collections } = options;
+    const owner = getOwner();
     const stop = observeLiveQuery(useSyncClient(), {
       ...options,
-      query: (db, schema) => {
-        notReady = undefined;
-        try {
-          return options.query(db, schema);
-        } catch (error) {
-          if (error instanceof NotReadyError) notReady = error;
-          throw error;
-        }
-      },
+      collections: typeof collections === "function" ? () => read(collections) : collections,
+      query: (db, schema) => read(() => options.query(db, schema)),
       track: (read, changed) =>
-        createRoot((dispose) => {
-          let tracking = false;
-          createEffect(
-            () => {
-              if (tracking) return true;
-              tracking = true;
-              read();
-              // Solid runs this again once the value is ready.
-              if (notReady) throw notReady;
-              return false;
-            },
-            (isChange) => {
-              if (isChange) changed();
-            },
-          );
-          return dispose;
-        }),
+        // Effect callbacks have no owner, and `changed` runs in one.
+        runWithOwner(owner, () =>
+          createRoot((dispose) => {
+            let tracking = false;
+            createEffect(
+              () => {
+                if (tracking) return true;
+                tracking = true;
+                read();
+                // Solid runs this again once the value is ready.
+                if (notReady) throw notReady;
+                return false;
+              },
+              (isChange) => {
+                if (isChange) changed();
+              },
+            );
+            return dispose;
+          }),
+        ),
       onState: (state) => {
         if (state.error && state.error === notReady) return;
         setData(() => state.data);
@@ -223,7 +232,7 @@ function createPrimitives<
   }
 
   function usePullState<N extends CollectionNames<C>>(
-    collections?: readonly N[],
+    collections?: readonly N[] | (() => readonly N[] | undefined),
   ): UsePullStateResult<N> {
     const client = useSyncClient();
     // `subscribePullState` calls back at once, while the component is set up.

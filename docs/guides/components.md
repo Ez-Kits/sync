@@ -136,7 +136,7 @@ There is no provider to add. The functions work in every component that imports 
 | `usePullState()` | Follows the first download. |
 
 :::only{react}
-`SyncClientProvider` is the provider component. The hooks must be used inside it.
+`SyncClientProvider` is the provider component. With one client it is optional: the hooks use `syncClient` without it too. Up to version 0.4.2 of `@ez-kits/sync-client-react`, they throw outside it.
 :::
 
 :::only{vue}

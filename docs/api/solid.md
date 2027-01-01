@@ -87,7 +87,7 @@ const todos = useLiveQuery({
 
 | Option | Type | Description |
 | --- | --- | --- |
-| `collections` | collection names | Run again when these change. Leave it out to run again on any change. |
+| `collections` | collection names, or a function | Run again when these change. Leave it out to run again on any change. Pass a function when the list itself can change. |
 | `query` | `(queryBuilder, querySchema) => T \| Promise<T>` | The ORM query. A signal, a prop or other reactive state that it reads before its first `await` is tracked: a change runs the query again at once. |
 | `isEqual` | `(previous: T, next: T) => boolean` | Whether two results are the same, so that the later one updates nothing. Default: `deepEqual`. |
 
@@ -115,7 +115,7 @@ The client's [`PendingWrites`](core.md#pendingwrites), kept current through `sub
 const pull = usePullState(["sessions"]);
 ```
 
-The [pull state](core.md#collectionpullstate) of `collections` (default: every pulled one), combined. The fields are reactive when you read them from the result, so do not destructure it.
+The [pull state](core.md#collectionpullstate) of `collections` (default: every pulled one), combined. Pass a function when the list can change, such as `usePullState(() => names())`. The fields are reactive when you read them from the result, so do not destructure it.
 
 | Result | Description |
 | --- | --- |

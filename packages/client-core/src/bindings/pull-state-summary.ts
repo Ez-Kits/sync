@@ -14,11 +14,17 @@ export interface PullStateSummary<TCollectionName extends string = string> {
   collections: Record<TCollectionName, CollectionPullState>;
 }
 
-/** Combine the pull state of `names`, or of every collection in `state`. */
+/**
+ * Combine the pull state of `collections`, or of every collection in `state`. A function may read
+ * reactive state, for a framework that tracks it.
+ */
 export function summarizePullState<TAll extends string, N extends TAll = TAll>(
   state: Record<TAll, CollectionPullState>,
-  names: readonly N[] = Object.keys(state) as N[],
+  collections?: readonly N[] | (() => readonly N[] | undefined),
 ): PullStateSummary<N> {
+  const names =
+    (typeof collections === "function" ? collections() : collections) ??
+    (Object.keys(state) as N[]);
   const states = names.map((name) => state[name]);
   const answers = states.map(({ hasRemoteData }) => hasRemoteData);
   const totals = states.map(({ progress }) => progress.total);
