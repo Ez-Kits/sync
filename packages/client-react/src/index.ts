@@ -86,6 +86,8 @@ export function createScopedSyncClientReact<
       );
       return () => {
         active = false;
+        // This client closes now, so it must not show if its scope comes back.
+        setOpened(undefined);
         lease.release();
       };
     }, [scope]);

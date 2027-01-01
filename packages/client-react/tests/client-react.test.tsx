@@ -391,6 +391,26 @@ test("a scope error that arrives after switching scope is ignored", async () => 
   expect(screen.getByText("client-1")).toBeTruthy();
 });
 
+test("coming back to a scope before the next one opened does not show its closed client", async () => {
+  const { dbs, provide, ClientId } = setupScoped((scope) => {
+    const db = createDB();
+    if (scope === "bob") {
+      Object.defineProperty(db.dbStorage, "ready", { value: new Promise(() => {}) });
+    }
+    return db;
+  });
+  const show = (scope: string) => provide(scope, createElement(ClientId), "opening");
+  const view = render(show("alice"));
+  await waitFor(() => expect(view.container.textContent).toBe("client-1"));
+  const close = vi.spyOn(dbs.get("alice")![0]!.dbStorage, "close");
+  view.rerender(show("bob"));
+  await waitFor(() => expect(close).toHaveBeenCalledOnce());
+
+  view.rerender(show("alice"));
+  expect(view.container.textContent).toBe("opening");
+  await waitFor(() => expect(view.container.textContent).toBe("client-2"));
+});
+
 test("usePendingWrites is pending until the outbox is read, then follows it", async () => {
   const client = createSyncClientReact({
     collections: [todoCollection],

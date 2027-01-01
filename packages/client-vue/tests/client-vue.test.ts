@@ -182,6 +182,22 @@ test("a scope that opens or fails after a switch is ignored", async () => {
   expect(clients).toHaveLength(1);
 });
 
+test("coming back to a scope before the next one opened does not show its closed client", async () => {
+  const configs = scopedConfigs((scope, db) => {
+    if (scope === "bob") setReady(db, new Promise(() => {}));
+  });
+  const { root, scope, clients } = mountScoped(configs);
+  await vi.waitFor(() => expect(root.textContent).toBe("mount 1"));
+  scope.value = "bob";
+  await vi.waitFor(() => expect(configs.closed).toEqual(["alice"]));
+
+  scope.value = "alice";
+  await nextTick();
+  expect(root.textContent).toBe("opening");
+  await vi.waitFor(() => expect(root.textContent).toBe("mount 2"));
+  expect(clients[1]).not.toBe(clients[0]);
+});
+
 test("a scope whose database cannot open throws to the parent", async () => {
   const { root } = mountScoped(
     scopedConfigs((_scope, db) => setReady(db, Promise.reject(new Error("cannot open")))),
