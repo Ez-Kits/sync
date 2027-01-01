@@ -31,7 +31,7 @@ It needs Vue 3.5 or newer.
 :::
 
 :::only{svelte}
-It needs Svelte 5, and works in components that use runes.
+It needs Svelte 5.46.4 or newer, and works in components that use runes.
 :::
 
 :::only{solid}

@@ -114,7 +114,7 @@ Ez Sync is built and tested with these:
 | `firebase` | `^12.12.1` | |
 | `react` | `^19.2` | |
 | `vue` | `^3.5` | |
-| `svelte` | `^5.0` | Components with runes. |
+| `svelte` | `^5.46.4` | Components with runes. |
 | `solid-js` | `^2.0` | Version 1 does not work. |
 
 ## Set up TypeORM

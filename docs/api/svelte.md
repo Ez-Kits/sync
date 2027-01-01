@@ -4,7 +4,7 @@ frameworks: [svelte]
 description: "The functions and the provider of @ez-kits/sync-client-svelte."
 ---
 
-Functions for Svelte that belong to one sync client, or to one client per scope, such as the signed-in user. Requires Svelte 5, in components that use runes.
+Functions for Svelte that belong to one sync client, or to one client per scope, such as the signed-in user. Requires Svelte 5.46.4 or newer, in components that use runes.
 
 ```bash
 npm install @ez-kits/sync-client-svelte
