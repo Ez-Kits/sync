@@ -14,6 +14,7 @@ catalog:
   "@solidjs/web": ^2.0.6
   "@sqlite.org/sqlite-wasm": 3.54.1-build1
   "@sveltejs/package": ^4.0.1
+  "@sveltejs/ts-content-mapper": ^0.2.2
   "@sveltejs/vite-plugin-svelte": ^7.4.0
   "@tauri-apps/api": ^2.11.1
   "@tauri-apps/cli": ^2.11.4
@@ -48,7 +49,6 @@ catalog:
   vite-plus: 1.4.0
   vitest: 5.0.5
   vue: ^3.5.49
-  vue-tsc: ^3.4.5
   wrangler: ^4.166.0
 
 catalogMode: prefer
@@ -57,8 +57,9 @@ onlyBuiltDependencies:
   - workerd
 overrides:
   typescript: "catalog:"
-  # It uses an API that is new in TypeScript 7.1.
+  # Svelte's tools use an API that is new in TypeScript 7.1.
   "@sveltejs/package>typescript": ^7.1.2
+  "example-client-svelte>typescript": ^7.1.2
   vite@*: "catalog:"
   vitest@*: "catalog:"
 peerDependencyRules:

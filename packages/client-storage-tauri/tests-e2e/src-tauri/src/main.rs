@@ -40,8 +40,12 @@ struct Window(WebviewWindow);
 
 impl Window {
     fn open(app: &AppHandle, label: &str) -> Window {
+        Window::open_page(app, label, "index.html")
+    }
+
+    fn open_page(app: &AppHandle, label: &str, page: &str) -> Window {
         let ready = Window::expect_page(app, label);
-        let window = WebviewWindowBuilder::new(app, label, WebviewUrl::default())
+        let window = WebviewWindowBuilder::new(app, label, WebviewUrl::App(page.into()))
             .title(label)
             .build()
             .unwrap();
@@ -136,6 +140,18 @@ fn run_tests(app: &AppHandle, database: PathBuf) {
     third.call("add('d')");
     third.expect(json!({ "titles": ["a", "b", "c", "d"], "pushed": ["d"], "pending": 0 }));
     println!("✓ closing the leading window in a transaction hands the lead over");
+
+    let mut titles = vec!["a", "b", "c", "d"];
+    for framework in ["solid", "svelte", "vue"] {
+        let page = format!("index.html?framework={framework}");
+        let window = Window::open_page(app, framework, &page);
+        window.expect(json!({ "role": "follower", "titles": titles }));
+        titles.push(framework);
+        third.call(&format!("add('{framework}')"));
+        window.expect(json!({ "titles": titles }));
+        window.close();
+        println!("✓ a live query of {framework} follows the writes of every window");
+    }
 
     assert!(database.exists());
     third.call("destroy()");

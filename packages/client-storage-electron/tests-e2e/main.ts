@@ -123,9 +123,23 @@ async function main(): Promise<void> {
     third.destroy();
   });
 
+  const titles = ["a", "b", "c", "d"];
+  for (const framework of ["solid", "svelte", "vue"]) {
+    await test(`a live query of ${framework} follows the writes of every window`, async () => {
+      const window = await openWindow(`?framework=${framework}`);
+      await expectState(window, { role: "leader", titles });
+      const other = await openWindow();
+      titles.push(framework);
+      await run(other, `add("${framework}")`);
+      await expectState(window, { titles, pushed: [framework], pending: 0 });
+      window.destroy();
+      other.destroy();
+    });
+  }
+
   await test("a window can delete the database", async () => {
     const window = await openWindow();
-    await expectState(window, { role: "leader", titles: ["a", "b", "c", "d"] });
+    await expectState(window, { role: "leader", titles });
     await run(window, "destroy()");
     assert.equal(existsSync(filename), false);
     window.destroy();

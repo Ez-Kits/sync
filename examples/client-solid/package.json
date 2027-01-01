@@ -1,0 +1,28 @@
+{
+  "name": "example-client-solid",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vp dev",
+    "build": "tsc && vp build",
+    "preview": "vp preview",
+    "check": "vp check"
+  },
+  "dependencies": {
+    "@ez-kits/sync-client-core": "workspace:*",
+    "@ez-kits/sync-client-drizzle-adapter": "workspace:*",
+    "@ez-kits/sync-client-solid": "workspace:*",
+    "@ez-kits/sync-client-storage-sqljs": "workspace:*",
+    "@solidjs/web": "catalog:",
+    "drizzle-orm": "catalog:",
+    "solid-js": "catalog:",
+    "sql.js": "catalog:"
+  },
+  "devDependencies": {
+    "@solidjs/vite-plugin": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

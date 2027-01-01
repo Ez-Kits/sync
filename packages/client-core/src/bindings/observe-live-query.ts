@@ -43,7 +43,7 @@ export function observeLiveQuery<
   { collections, query, isEqual, track, onState }: ObserveLiveQueryOptions<C, DB, TResult>,
 ): () => void {
   let state: LiveQueryState<TResult> = { data: undefined, error: undefined, isPending: true };
-  let stop = () => {};
+  let stop!: () => void;
 
   const setState = (next: LiveQueryState<TResult>) => {
     state = next;
