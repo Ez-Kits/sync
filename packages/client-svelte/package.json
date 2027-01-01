@@ -1,6 +1,6 @@
 {
   "name": "@ez-kits/sync-client-svelte",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Svelte integration for EzSync with live queries",
   "homepage": "https://github.com/Ez-Kits/sync/tree/main/packages/client-svelte#readme",
   "bugs": {

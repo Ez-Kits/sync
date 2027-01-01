@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.2](https://github.com/Ez-Kits/sync/compare/ezsync-v0.5.1...ezsync-v0.5.2) (2027-01-01)
+
+
+### Miscellaneous
+
+* **ezsync:** Synchronize native libraries versions
+
 ## [0.5.1](https://github.com/Ez-Kits/sync/compare/ezsync-v0.5.0...ezsync-v0.5.1) (2026-12-29)
 
 

@@ -10,7 +10,7 @@ rust-version.workspace = true
 [dependencies]
 ezsync-core.workspace = true
 ezsync-protocol.workspace = true
-ezsync-macros = { path = "../ezsync-macros", version = "0.5.1" } # x-release-please-version
+ezsync-macros = { path = "../ezsync-macros", version = "0.5.2" } # x-release-please-version
 rusqlite = { version = "0.32", features = ["bundled", "column_decltype", "limits"] }
 serde = { workspace = true, features = ["std"] }
 serde_json.workspace = true
