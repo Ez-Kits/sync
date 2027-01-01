@@ -34,8 +34,9 @@ These rules prevent the most common mistakes in an app that uses Ez Sync. Give t
 ## React Native
 
 - Use `@ez-kits/sync-client-react-native`, and nothing else from Ez Sync. It has native code, so it does not run in Expo Go.
+- Create the client with `createSyncClientReactNative`, and take the hooks from its result. Do not pass them a client, and add no provider. With one database for each user, use `createScopedSyncClientReactNative` and its `SyncClientProvider`. See [Accounts](../react-native/accounts.md).
 - Tables are optional. To query with SQL or Drizzle, declare them in `migrations`. Never edit a step that users have. Add a new one.
-- Read with `useLiveQuery` or `client.query`. They take SQL, or a Drizzle query. See [React Native](../react-native/quick-start.md).
+- Read with `useLiveQuery` or `syncClient.query`. They take SQL, or a Drizzle query. See [React Native](../react-native/quick-start.md).
 - There is no Firebase adapter. Sync with a Durable Object, or [write an adapter](../react-native/own-server.md).
 
 ## iOS

@@ -5,15 +5,19 @@ description: Everything that @ez-kits/sync-client-react-native exports.
 ---
 
 ```ts
-import { createSyncClient, durableObject, syncCollection } from "@ez-kits/sync-client-react-native";
+import {
+  createSyncClientReactNative,
+  durableObject,
+  syncCollection,
+} from "@ez-kits/sync-client-react-native";
 
-const todos = syncCollection<{ id: string; title: string }>("todos");
-const client = createSyncClient({
+export const todos = syncCollection<{ id: string; title: string }>("todos");
+export const { syncClient, useRows, useLiveQuery } = createSyncClientReactNative({
   database: "app.db",
   collections: [todos],
   servers: [durableObject({ url: "https://my-app.example.com/api/sync", token: () => "token" })],
 });
-client.start();
+syncClient.start();
 ```
 
 New here? Start with the [React Native quick start](../react-native/quick-start.md).
@@ -29,7 +33,9 @@ New here? Start with the [React Native quick start](../react-native/quick-start.
 
 `booleans` and `json` list the columns that hold booleans, and lists or objects, when the table does not declare them as `BOOLEAN` or `JSON`.
 
-## `createSyncClient`
+## `createSyncClientReactNative`
+
+Opens one client for the whole app. Returns it as `syncClient`, a [`SyncClient`](#syncclient), together with the [hooks](#hooks) that use it. They need no provider.
 
 | Option            | Type                              | Meaning                                                                                      |
 | ----------------- | --------------------------------- | -------------------------------------------------------------------------------------------- |
@@ -41,9 +47,30 @@ New here? Start with the [React Native quick start](../react-native/quick-start.
 
 One server at most can go without `collections`: it syncs those that no other server lists.
 
-The client opens its database right away, and calls wait for that. `client.ready` is a promise that rejects when the database cannot be opened.
+The client opens its database right away, and calls wait for that. `syncClient.ready` is a promise that rejects when the database cannot be opened.
 
 A `Conflict` has `remote`, the server's change, and `local`, the row on the device, which is `undefined` when it was deleted here. A `Resolution` is `"local"`, `"remote"` or `{ data }`.
+
+`createSyncClient(options)` returns only the client, for code without React.
+
+## `createScopedSyncClientReactNative`
+
+One client per scope, such as per signed-in user. See [Accounts](../react-native/accounts.md).
+
+```ts
+export const { SyncClientProvider, useSyncClient, useRows } = createScopedSyncClientReactNative({
+  createConfig: (userId) => ({ database: `${userId}.db`, collections: [todos] }),
+});
+```
+
+`createConfig` returns the options above for a scope. Give each scope a `database` of its own. It returns `SyncClientProvider` and the [hooks](#hooks), which throw outside the provider.
+
+| Prop of `SyncClientProvider` | Type | Meaning |
+| --- | --- | --- |
+| `scope` | `string` | Which client to provide. Changing it closes the previous one and mounts `children` again. Required. |
+| `fallback` | `ReactNode` | Shown while the database opens. Default: nothing |
+
+Providers of the same scope share one client. When the database cannot open, the provider throws the error to the nearest error boundary.
 
 ## `durableObject`
 
@@ -87,13 +114,16 @@ Columns can be `text`, also with `mode: "json"`, `integer`, also with `mode: "bo
 
 ## Hooks
 
+Both functions above return them, for the client that they open.
+
 | Hook                               | Returns                                                                 |
 | ---------------------------------- | ----------------------------------------------------------------------- |
-| `useRows(client, todos)`           | `{ data, isPending, error }` with every row.                            |
-| `useRow(client, todos, key)`       | The same with one row, or `undefined` in `data` while there is none.    |
-| `useLiveQuery(client, options)`    | The same with the result of `query`, read again after each change.      |
-| `usePullState(client, todos)`      | A [`PullState`](#pullstate).                                            |
-| `usePendingWrites(client)`         | How many writes the server does not have. `0` until known.              |
+| `useSyncClient()`                  | The client itself.                                                      |
+| `useRows(todos)`                   | `{ data, isPending, error }` with every row.                            |
+| `useRow(todos, key)`               | The same with one row, or `undefined` in `data` while there is none.    |
+| `useLiveQuery(options)`            | The same with the result of `query`, read again after each change.      |
+| `usePullState(todos)`              | A [`PullState`](#pullstate).                                            |
+| `usePendingWrites()`               | How many writes the server does not have. `0` until known.              |
 
 `data` keeps the last result when a later read fails.
 

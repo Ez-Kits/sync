@@ -8,13 +8,12 @@ description: Read rows once or live, and show the first download.
 
 `useRows` gives you every row, and renders again after a change from this device or another one:
 
-```tsx file=TodoList.tsx {6}
-import { useRows } from "@ez-kits/sync-client-react-native";
+```tsx file=TodoList.tsx {5}
 import { FlatList, Text } from "react-native";
-import { client, todos } from "./sync";
+import { todos, useRows } from "./sync";
 
 export function TodoList() {
-  const { data, isPending, error } = useRows(client, todos);
+  const { data, isPending, error } = useRows(todos);
 
   if (error) return <Text>{error.message}</Text>;
   if (isPending) return <Text>Loading</Text>;
@@ -35,12 +34,11 @@ Rows come in the order of their keys. Sort and filter them in JavaScript, or [wi
 `data` is `undefined` while there is no such row:
 
 ```tsx
-import { useRow } from "@ez-kits/sync-client-react-native";
 import { Text } from "react-native";
-import { client, todos } from "./sync";
+import { todos, useRow } from "./sync";
 
 export function TodoTitle({ id }: { id: string }) {
-  const { data } = useRow(client, todos, id);
+  const { data } = useRow(todos, id);
   return <Text>{data?.title}</Text>;
 }
 ```
@@ -50,10 +48,10 @@ export function TodoTitle({ id }: { id: string }) {
 Outside a component, use `all` or `get`:
 
 ```ts
-import { client, todos } from "./sync";
+import { syncClient, todos } from "./sync";
 
-const list = await client.collection(todos).all();
-const todo = await client.collection(todos).get("todo-1");
+const list = await syncClient.collection(todos).all();
+const todo = await syncClient.collection(todos).get("todo-1");
 ```
 
 ## Show the first download
@@ -61,12 +59,11 @@ const todo = await client.collection(todos).get("todo-1");
 On a new device, the list is empty until the first rows arrive. `usePullState` tells an empty list from one that is still loading:
 
 ```tsx file=DownloadLine.tsx
-import { usePullState } from "@ez-kits/sync-client-react-native";
 import { Text } from "react-native";
-import { client, todos } from "./sync";
+import { todos, usePullState } from "./sync";
 
 export function DownloadLine() {
-  const { available, caughtUp, progress } = usePullState(client, todos);
+  const { available, caughtUp, progress } = usePullState(todos);
   if (!available) return <Text>Loading</Text>;
   if (caughtUp || progress.total === undefined) return null;
   return (

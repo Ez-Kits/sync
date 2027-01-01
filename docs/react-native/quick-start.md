@@ -38,7 +38,7 @@ React Native has no `crypto.randomUUID()`. This guide takes it from `expo-crypto
 A **collection** is one kind of record that your app syncs. Describe it, and open one client in a file of its own:
 
 ```ts file=sync.ts
-import { createSyncClient, syncCollection } from "@ez-kits/sync-client-react-native";
+import { createSyncClientReactNative, syncCollection } from "@ez-kits/sync-client-react-native";
 
 export interface Todo {
   id: string;
@@ -49,14 +49,16 @@ export interface Todo {
 
 export const todos = syncCollection<Todo>("todos");
 
-export const client = createSyncClient({
+export const { syncClient, useRows } = createSyncClientReactNative({
   database: "todos.db",
   collections: [todos],
 });
 
-client.ready.catch((error) => console.error("Could not open the database", error));
-client.syncWhileVisible();
+syncClient.ready.catch((error) => console.error("Could not open the database", error));
+syncClient.syncWhileVisible();
 ```
+
+`createSyncClientReactNative` opens the client, and gives you hooks that use it. Export the ones you need, here `useRows`. They work in every component, without a provider.
 
 The key is `id`, unless you [name other fields](saving-data.md#use-a-key-of-several-fields). The name and the fields of a collection must match the ones on the server.
 
@@ -66,15 +68,14 @@ The key is `id`, unless you [name other fields](saving-data.md#use-a-key-of-seve
 
 `useRows` gives you every row, and renders again after each change:
 
-```tsx file=App.tsx {7}
-import { useRows } from "@ez-kits/sync-client-react-native";
+```tsx file=App.tsx {6}
 import { randomUUID } from "expo-crypto";
 import { Button, FlatList, Text, View } from "react-native";
-import { client, todos } from "./sync";
+import { syncClient, todos, useRows } from "./sync";
 
 export default function App() {
-  const { data = [], error } = useRows(client, todos);
-  const rows = client.collection(todos);
+  const { data = [], error } = useRows(todos);
+  const rows = syncClient.collection(todos);
 
   return (
     <View style={{ flex: 1, paddingTop: 64 }}>
@@ -112,8 +113,12 @@ The server that comes with Ez Sync runs on Cloudflare: see [Durable Objects](../
 
 Pass the server to the client:
 
-```ts file=sync.ts {1-2,16}
-import { createSyncClient, durableObject, syncCollection } from "@ez-kits/sync-client-react-native";
+```ts file=sync.ts {3,6,20}
+import {
+  createSyncClientReactNative,
+  durableObject,
+  syncCollection,
+} from "@ez-kits/sync-client-react-native";
 import { getIdToken } from "./auth"; // your auth provider
 
 export interface Todo {
@@ -125,14 +130,14 @@ export interface Todo {
 
 export const todos = syncCollection<Todo>("todos");
 
-export const client = createSyncClient({
+export const { syncClient, useRows } = createSyncClientReactNative({
   database: "todos.db",
   collections: [todos],
   servers: [durableObject({ url: "https://my-app.example.com/api/sync", token: getIdToken })],
 });
 
-client.ready.catch((error) => console.error("Could not open the database", error));
-client.syncWhileVisible();
+syncClient.ready.catch((error) => console.error("Could not open the database", error));
+syncClient.syncWhileVisible();
 ```
 
 The token is what your Worker checks. Ez Sync asks for one each time it connects, and when the server says that the old one ran out. If your function throws, Ez Sync tries again later.

@@ -10,9 +10,9 @@ A write is saved on the device right away, also without a network. Ez Sync sends
 
 ```ts
 import { randomUUID } from "expo-crypto";
-import { client, todos } from "./sync";
+import { syncClient, todos } from "./sync";
 
-const rows = client.collection(todos);
+const rows = syncClient.collection(todos);
 const id = randomUUID();
 
 await rows.insert({ id, title: "Buy milk", completed: false, updatedAt: Date.now() });
@@ -30,7 +30,7 @@ Put them in one `write`. If one fails, none is saved:
 
 ```ts
 import { randomUUID } from "expo-crypto";
-import { client, todos } from "./sync";
+import { syncClient, todos } from "./sync";
 
 const newTodo = (title: string) => ({
   id: randomUUID(),
@@ -39,7 +39,7 @@ const newTodo = (title: string) => ({
   updatedAt: Date.now(),
 });
 
-await client.write((writes) => {
+await syncClient.write((writes) => {
   writes.insert(todos, newTodo("Buy milk"));
   writes.insert(todos, newTodo("Buy bread"));
   writes.delete(todos, "todo-1");
@@ -62,7 +62,7 @@ export interface Member {
 export const members = syncCollection<Member>("members", { key: ["groupId", "userId"] });
 ```
 
-`get` and `delete` then take an object with these fields: `client.collection(members).get({ groupId: "home", userId: "ana" })`.
+`get` and `delete` then take an object with these fields: `syncClient.collection(members).get({ groupId: "home", userId: "ana" })`.
 
 ## Which values you can save
 

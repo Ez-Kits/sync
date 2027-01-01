@@ -487,6 +487,7 @@ A transaction-based push and a stored copy of the server's row were rejected. Th
 - **Live queries are in JavaScript.** The engine runs the SQL (ADR-25) and tells what changed; the package runs the app's query again. So a query can be any code, such as Drizzle or the app's own library.
 - **The app's own database.** A transaction is one request. JavaScript then asks for one statement after the other, each time with the rows of the last one, until the engine says to commit. A client opens outside the bridge's loop, since that already runs statements.
 - **Drizzle without the web adapter.** `@ez-kits/sync-client-drizzle-adapter` needs the core. Here the engine writes the rows, so `drizzleCollection` only describes the table and `createDrizzle` only reads.
+- **The same form as the web packages** (ADR-27). `createSyncClientReactNative` returns the client with hooks that use it, and `createScopedSyncClientReactNative` a provider for one client per scope. The code that opens and closes scopes is a copy of the one in the core, for the same reason as `SyncAdapter`.
 - **One version.** The package pins the Swift package and the Android library of its own version, because both ends of the channel change together.
 
 **Consequences.**

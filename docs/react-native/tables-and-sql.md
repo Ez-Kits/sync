@@ -11,7 +11,7 @@ Without a table, Ez Sync keeps rows as JSON, and you sort and filter them in Jav
 Name the table in `table`, and create it with a migration that has a column for each field:
 
 ```ts file=sync.ts {10,15-22}
-import { createSyncClient, syncCollection } from "@ez-kits/sync-client-react-native";
+import { createSyncClientReactNative, syncCollection } from "@ez-kits/sync-client-react-native";
 
 export interface Todo {
   id: string;
@@ -22,7 +22,7 @@ export interface Todo {
 
 export const todos = syncCollection<Todo>("todos", { table: "todos" });
 
-export const client = createSyncClient({
+export const { syncClient, useLiveQuery } = createSyncClientReactNative({
   database: "todos.db",
   collections: [todos],
   migrations: [
@@ -44,16 +44,15 @@ A collection that had no table before moves its rows there by itself.
 
 `useLiveQuery` runs a query now, and again after each change to the collections you list, from this device or another one:
 
-```tsx file=OpenTodos.tsx {6-14}
-import { useLiveQuery } from "@ez-kits/sync-client-react-native";
+```tsx file=OpenTodos.tsx {5-13}
 import { Text } from "react-native";
-import { client, type Todo, todos } from "./sync";
+import { syncClient, type Todo, todos, useLiveQuery } from "./sync";
 
 export function OpenTodos({ search }: { search: string }) {
-  const { data = [] } = useLiveQuery(client, {
+  const { data = [] } = useLiveQuery({
     collections: [todos],
     query: () =>
-      client.query<Todo>(
+      syncClient.query<Todo>(
         "SELECT * FROM todos WHERE NOT completed AND title LIKE ? ORDER BY updatedAt DESC",
         [`%${search}%`],
       ),
@@ -67,16 +66,16 @@ List every collection that the query reads, and in `deps` every value that it us
 
 ## Query outside a component
 
-Use `client.query` once, or `client.liveQuery`:
+Use `syncClient.query` once, or `syncClient.liveQuery`:
 
 ```ts
-import { client, type Todo, todos } from "./sync";
+import { syncClient, type Todo, todos } from "./sync";
 
-const [count] = await client.query<{ total: number }>("SELECT COUNT(*) AS total FROM todos");
+const [count] = await syncClient.query<{ total: number }>("SELECT COUNT(*) AS total FROM todos");
 
-const stop = client.liveQuery({
+const stop = syncClient.liveQuery({
   collections: [todos],
-  query: () => client.query<Todo>("SELECT * FROM todos ORDER BY title"),
+  query: () => syncClient.query<Todo>("SELECT * FROM todos ORDER BY title"),
   onData: (list) => console.log(`${list.length} todos`),
 });
 ```

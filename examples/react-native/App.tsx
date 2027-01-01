@@ -1,17 +1,16 @@
-import { useLiveQuery, usePendingWrites } from "@ez-kits/sync-client-react-native";
 import { desc, eq } from "drizzle-orm";
 import { randomUUID } from "expo-crypto";
 import { useState } from "react";
 import { Button, FlatList, StyleSheet, Switch, Text, TextInput, View } from "react-native";
-import { client, db, todos, todosCollection } from "./sync";
+import { db, syncClient, todos, todosCollection, useLiveQuery, usePendingWrites } from "./sync";
 
-const rows = client.collection(todosCollection);
+const rows = syncClient.collection(todosCollection);
 
 export default function App() {
   const [title, setTitle] = useState("");
   const [onlyOpen, setOnlyOpen] = useState(false);
   // Runs again after each change to the todos, from this device or another one.
-  const { data = [], error } = useLiveQuery(client, {
+  const { data = [], error } = useLiveQuery({
     collections: [todosCollection],
     query: () =>
       db
@@ -21,7 +20,7 @@ export default function App() {
         .orderBy(desc(todos.updatedAt)),
     deps: [onlyOpen],
   });
-  const waiting = usePendingWrites(client);
+  const waiting = usePendingWrites();
 
   const add = async () => {
     setTitle("");
