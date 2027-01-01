@@ -1,13 +1,8 @@
 import { createSyncClient, type SyncAdapterFor } from "@ez-kits/sync-client-core";
-import { defineDrizzleCollection } from "@ez-kits/sync-client-drizzle-adapter";
 import { createDrizzleSqliteDBAdapter } from "@ez-kits/sync-client-drizzle-adapter/sqlite";
 import { createElectronDBStorage } from "@ez-kits/sync-client-storage-electron";
-import { sqliteTable, text } from "drizzle-orm/sqlite-core";
 import type { TestPage } from "../types.ts";
-
-const todos = sqliteTable("todos", { id: text().primaryKey(), title: text().notNull() });
-const todosCollection = defineDrizzleCollection({ name: "todos", table: todos });
-const collections = [todosCollection] as const;
+import { collections, startFramework, todos } from "./frameworks/index.ts";
 
 const pushed: string[] = [];
 let titles: string[] = [];
@@ -28,18 +23,22 @@ const syncAdapter: SyncAdapterFor<typeof collections> = {
 
 const dbStorage = createElectronDBStorage({ key: "todos" });
 dbStorage.onError((reason) => (error = String(reason)));
-const client = createSyncClient({
+const options = {
   collections,
   syncAdapter,
   dbAdapter: createDrizzleSqliteDBAdapter({ dbStorage, collections }),
-});
+};
+const framework = startFramework(options);
+const client = framework?.client ?? createSyncClient(options);
 
 client.startSync();
-client.liveQuery({
-  collections: ["todos"],
-  query: (db) => db.select().from(todos).orderBy(todos.title),
-  onData: (rows) => (titles = rows.map((row) => row.title)),
-});
+if (!framework) {
+  client.liveQuery({
+    collections: ["todos"],
+    query: (db) => db.select().from(todos).orderBy(todos.title),
+    onData: (rows) => (titles = rows.map((row) => row.title)),
+  });
+}
 
 const page: TestPage = {
   add: async (title) => {
@@ -58,7 +57,13 @@ const page: TestPage = {
   state: async () => {
     // Without a database there are none to count.
     const { total: pending } = await client.getPendingWrites().catch(() => ({ total: 0 }));
-    return { role: dbStorage.role, titles, pushed, pending, error };
+    return {
+      role: dbStorage.role,
+      titles: framework?.titles() ?? titles,
+      pushed,
+      pending,
+      error,
+    };
   },
 };
 Object.assign(window, { page });

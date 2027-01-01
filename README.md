@@ -45,6 +45,9 @@ client.startSync();
 | `@ez-kits/sync-client-drizzle-adapter`        | DB adapter for Drizzle ORM (SQLite and Postgres entry points)             |
 | `@ez-kits/sync-client-typeorm-adapter`        | DB adapter for TypeORM (SQLite and Postgres entry points)                 |
 | `@ez-kits/sync-client-react`                  | React bindings: provider, `useSyncClient`, `useLiveQuery`                 |
+| `@ez-kits/sync-client-vue`                    | Vue 3.5 bindings: `useLiveQuery` and others, as refs                      |
+| `@ez-kits/sync-client-svelte`                 | Svelte 5 bindings: `useLiveQuery` and others, with runes                  |
+| `@ez-kits/sync-client-solid`                  | Solid 2 bindings: `useLiveQuery` and others, with signals                 |
 | `@ez-kits/sync-client-storage-sqljs`          | SQLite (sql.js) in a worker, snapshotted to IndexedDB                     |
 | `@ez-kits/sync-client-storage-sqlite-wasm`    | Official SQLite WASM in a worker, persisted to OPFS (no COOP/COEP needed) |
 | `@ez-kits/sync-client-storage-wa-sqlite`      | wa-sqlite in a worker, persisted to OPFS or IndexedDB, your choice        |

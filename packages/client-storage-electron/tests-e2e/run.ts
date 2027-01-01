@@ -1,7 +1,8 @@
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import electron from "electron";
-import { build } from "vite-plus";
+import { svelte } from "@sveltejs/vite-plugin-svelte";
+import { build, type PluginOption } from "vite-plus";
 
 // Builds the test page, then runs main.ts in Electron. On Linux without a display, start it
 // with `xvfb-run`.
@@ -12,6 +13,8 @@ await build({
   configFile: false,
   root: join(root, "app"),
   logLevel: "warn",
+  // Typed for Vite's own plugins, which Vite+ runs.
+  plugins: [svelte({ configFile: false }) as PluginOption],
   build: { outDir: join(root, "dist"), emptyOutDir: true, target: "esnext" },
 });
 

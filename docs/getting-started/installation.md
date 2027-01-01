@@ -18,10 +18,22 @@ npm install -D @types/sql.js
 
 That is the sync client, the Drizzle ORM and the sql.js database. It works fully offline.
 
-For React, add the hooks:
+Add the package for your framework:
 
-```bash
+```bash framework=react
 npm install @ez-kits/sync-client-react
+```
+
+```bash framework=vue
+npm install @ez-kits/sync-client-vue
+```
+
+```bash framework=svelte
+npm install @ez-kits/sync-client-svelte
+```
+
+```bash framework=solid
+npm install @ez-kits/sync-client-solid
 ```
 
 To sync with Firebase, add its adapter:
@@ -32,7 +44,7 @@ npm install @ez-kits/sync-client-firebase firebase
 
 With pnpm or Yarn, replace `npm install` with `pnpm add` or `yarn add`.
 
-Now follow the quick start for [TypeScript](quick-start.md) or [React](quick-start-react.md). For Vue, Svelte and others, follow the TypeScript one and then [connect it to your framework](../guides/other-frameworks.md). The rest of this page is for later.
+Now follow the [quick start with components](quick-start-components.md), or the one in [TypeScript](quick-start.md) without a framework. For Angular, Lit and others, follow the TypeScript one and then [connect it to your framework](../guides/other-frameworks.md). The rest of this page is for later.
 
 ## What you need
 
@@ -79,7 +91,10 @@ An app has the core, one ORM, one database, and usually one backend.
 
 | Extra | Package | Good for |
 | --- | --- | --- |
-| React hooks | `@ez-kits/sync-client-react` | [React](../guides/react.md) apps. |
+| React | `@ez-kits/sync-client-react` | [React 19 components](../guides/components.md). |
+| Vue | `@ez-kits/sync-client-vue` | [Vue 3.5 components](../guides/components.md). |
+| Svelte | `@ez-kits/sync-client-svelte` | [Svelte 5 components](../guides/components.md). |
+| Solid | `@ez-kits/sync-client-solid` | [Solid 2 components](../guides/components.md). |
 | Conflict policies | `@ez-kits/sync-client-conflict-resolution` | [Last write wins, merged fields](../guides/conflict-resolution.md) and others. |
 
 ## Versions
@@ -98,6 +113,9 @@ Ez Sync is built and tested with these:
 | `@electric-sql/pglite` | `^0.3.16` | |
 | `firebase` | `^12.12.1` | |
 | `react` | `^19.2` | |
+| `vue` | `^3.5` | |
+| `svelte` | `^5.46.4` | Components with runes. |
+| `solid-js` | `^2.0` | Version 1 does not work. |
 
 ## Set up TypeORM
 

@@ -170,5 +170,5 @@ Reading through `db` is fine. Writing through it is not: such writes skip the ou
 
 ## Next
 
-- [React](react.md): the `useLiveQuery` hook.
+- [Use it in your components](components.md): `useLiveQuery` for React, Vue, Svelte and Solid.
 - [Create your tables](database-schema.md): create the tables you query.

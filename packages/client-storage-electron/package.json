@@ -40,15 +40,23 @@
   "devDependencies": {
     "@ez-kits/sync-client-core": "workspace:*",
     "@ez-kits/sync-client-drizzle-adapter": "workspace:*",
+    "@ez-kits/sync-client-solid": "workspace:*",
     "@ez-kits/sync-client-storage-better-sqlite3": "workspace:*",
+    "@ez-kits/sync-client-svelte": "workspace:*",
+    "@ez-kits/sync-client-vue": "workspace:*",
+    "@solidjs/web": "catalog:",
+    "@sveltejs/vite-plugin-svelte": "catalog:",
     "@types/better-sqlite3": "catalog:",
     "@types/node": "catalog:",
     "@typescript/native-preview": "catalog:",
     "better-sqlite3": "catalog:",
     "drizzle-orm": "catalog:",
     "electron": "catalog:",
+    "solid-js": "catalog:",
+    "svelte": "catalog:",
     "typescript": "catalog:",
-    "vite-plus": "catalog:"
+    "vite-plus": "catalog:",
+    "vue": "catalog:"
   },
   "peerDependencies": {
     "@ez-kits/sync-client-core": "workspace:^",

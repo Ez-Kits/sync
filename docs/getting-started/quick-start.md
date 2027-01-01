@@ -9,7 +9,7 @@ In this guide you build a small todo list that:
 2. updates live in every open tab,
 3. then syncs with Cloud Firestore.
 
-It uses plain TypeScript. For React, follow the [React quick start](quick-start-react.md) instead, which has all the same steps.
+It uses plain TypeScript. For React, Vue, Svelte or Solid, follow the [quick start with components](quick-start-components.md) instead, which has all the same steps.
 
 > [!TIP]
 > **See the result first.** Try the [live demo](https://ez-kits.org/demos/sync/react/getting-started/quick-start), or copy the finished project and run it:

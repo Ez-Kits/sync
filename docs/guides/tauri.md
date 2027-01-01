@@ -65,7 +65,7 @@ export const client = createSyncClient({ collections: [todosCollection], dbAdapt
 
 There is no worker file. `migrate` receives the engine and creates your tables, as in [Create your tables](database-schema.md).
 
-From here on nothing is specific to Tauri: collections, live queries, React hooks and sync adapters are the same as in a browser app.
+From here on nothing is specific to Tauri: collections, live queries, sync adapters and the [functions for your components](components.md) are the same as in a browser app. To use those, call the function of your framework's package here in place of `createSyncClient`. It takes the same options.
 
 ## Allow the sync engine in your Content Security Policy
 

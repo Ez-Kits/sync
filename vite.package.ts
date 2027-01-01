@@ -59,8 +59,9 @@ export function definePackageConfig(options: PackageConfigOptions = {}) {
       ...(options.environment && {
         environment: options.environment,
         // Left untransformed, like an app's dependencies: in a browser-like environment Vite
-        // would rewrite the core's WASM file URL into one served over HTTP.
-        server: { deps: { external: [/\/packages\/client-core\/dist\//] } },
+        // would rewrite the core's WASM file URL into one served over HTTP, and sql.js could
+        // resolve to its browser build, which fetches its own.
+        server: { deps: { external: [/\/packages\/client-(core|storage-sqljs)\/dist\//] } },
       }),
       ...(options.setupFiles && { setupFiles: options.setupFiles }),
       // Type-level tests guarding the public API; run with `vp run test:types`.

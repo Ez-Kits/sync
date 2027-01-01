@@ -6,7 +6,7 @@ buildsOn: [getting-started/quick-start]
 
 Ez Sync does not sign users in. Use the auth SDK of your choice, and give Ez Sync the user's id. Each user gets a local database of their own, so that one user never sees or sends the rows of another.
 
-This page uses plain TypeScript and Firebase Auth. In React, [one client per user](react.md#one-client-per-user) does the same with a provider.
+This page uses plain TypeScript and Firebase Auth. In components, [one client per user](components.md#one-client-per-user) does the same with a provider.
 
 ## One client for each user
 

@@ -18,15 +18,17 @@ These rules prevent the most common mistakes in an app that uses Ez Sync. Give t
 ## Web, Electron and Tauri
 
 - A working setup has four parts: **collections**, a **DB storage**, a **DB adapter** of the same dialect, and a **sync client**. A **sync adapter** is optional. Without it, the app is local only.
-- Pass the **same collections** to the DB adapter and to `createSyncClient` or `createSyncClientReact`.
+- Pass the **same collections** to the DB adapter and to `createSyncClient`, or to the function of your framework's package: `createSyncClientReact`, `createSyncClientVue`, `createSyncClientSvelte` or `createSyncClientSolid`.
 - Write with `client.collections.<name>.insert`, `update`, `upsert` or `delete`. Read with `client.liveQuery` or `useLiveQuery`. Never write with `dbAdapter.db`.
 - The app creates its own tables, in the `open` function of the storage worker. See [Create your tables](../guides/database-schema.md).
 - On the page, never send `BEGIN` or `COMMIT`, and never call `db.transaction()` of Drizzle. Use `client.transaction()` or `dbAdapter.transaction()`.
 - A `resolveConflict` function must not query the database. It runs inside a transaction and would deadlock.
 - A write made while no sync adapter is set is never sent later. Save the old rows again after you add one.
-- In React, list the props and state that the `query` of `useLiveQuery` reads in its `deps` option. The `query` itself does not have to be stable.
+- In React, list the props and state that the `query` of `useLiveQuery` reads in its `deps` option. The `query` itself does not have to be stable. Vue, Svelte and Solid have no `deps`: they track what `query` reads before its first `await`.
+- In Svelte and Solid, never destructure what `useLiveQuery`, `usePendingWrites` and `usePullState` return. In Vue, the fields are refs.
+- Only Vue 3.5, Svelte 5 with runes and Solid 2 or newer are supported.
 - Only one tab, the **leader**, syncs. `client.role` tells which one this is. That is expected, not a bug.
-- With server rendering, load the module that creates the client in the browser only. See [Next.js and server rendering](../guides/server-rendering.md).
+- With server rendering, load the module that creates the client in the browser only. See [Server rendering](../guides/server-rendering.md).
 - In Electron, the database is in the main process, and the client in the window. In Tauri, the database is in the Rust plugin. See [Electron](../guides/electron.md) and [Tauri](../guides/tauri.md).
 
 ## React Native

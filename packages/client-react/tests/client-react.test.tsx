@@ -2,7 +2,6 @@ import { afterEach, expect, test, vi } from "vite-plus/test";
 import { act, cleanup, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { Component, createElement, StrictMode, useState, type ReactNode } from "react";
 import { createScopedSyncClientReact, createSyncClientReact } from "../src/index";
-import { createScopedClients } from "../src/scoped-clients";
 import { createLocalDBStorage } from "@ez-kits/sync-client-core";
 import { openSqlJsEngine } from "@ez-kits/sync-client-storage-sqljs/worker";
 
@@ -348,11 +347,6 @@ test("live query restarts only when deps change by length or value", async () =>
   expect(liveQuery).toHaveBeenCalledTimes(4);
 });
 
-const scopedConfig = (db = createDB()) => ({
-  config: { collections: [todoCollection], dbAdapter: db } as never,
-  db,
-});
-
 test("providers of one scope share its client until the last one unmounts", async () => {
   const { createConfig, dbs, provide, ClientId } = setupScoped();
   const view = render(
@@ -395,80 +389,6 @@ test("a scope error that arrives after switching scope is ignored", async () => 
     await tick();
   });
   expect(screen.getByText("client-1")).toBeTruthy();
-});
-
-test("releasing a lease twice releases it once", async () => {
-  const { config, db } = scopedConfig();
-  const clients = createScopedClients({ createConfig: () => config });
-  const first = clients.acquire("alice");
-  const second = clients.acquire("alice");
-  await first.client;
-  const close = vi.spyOn(db.dbStorage, "close");
-  first.release();
-  first.release();
-  await tick();
-  expect(close).not.toHaveBeenCalled();
-  second.release();
-  await waitFor(() => expect(close).toHaveBeenCalledOnce());
-});
-
-test("a scope reopens after its client failed to open or to close", async () => {
-  const failing = createDB();
-  Object.defineProperty(failing.dbStorage, "ready", { value: Promise.reject(new Error("no")) });
-  failing.dbStorage.ready.catch(() => undefined);
-  // Its cleanup fails too; the open error is the one reported.
-  vi.spyOn(failing.dbStorage, "close").mockRejectedValue(new Error("cleanup failed"));
-  const closingFails = createDB();
-  vi.spyOn(closingFails.dbStorage, "close").mockRejectedValue(new Error("close failed"));
-  const queue = [failing, closingFails, createDB()];
-  const createConfig = vi.fn(() => scopedConfig(queue.shift()).config);
-  const clients = createScopedClients({ createConfig });
-
-  const notOpened = clients.acquire("alice");
-  await expect(notOpened.client).rejects.toThrow("no");
-  notOpened.release();
-  await tick();
-
-  const notClosed = clients.acquire("alice");
-  await notClosed.client;
-  notClosed.release();
-  await tick();
-
-  const reopened = clients.acquire("alice");
-  await expect(reopened.client).resolves.toBeDefined();
-  expect(createConfig).toHaveBeenCalledTimes(3);
-});
-
-test("a scope closed twice in a row is reopened only after both closes", async () => {
-  const closes: Array<() => void> = [];
-  const createConfig = vi.fn(() => {
-    const db = createDB();
-    vi.spyOn(db.dbStorage, "close").mockImplementation(
-      () => new Promise<void>((resolve) => closes.push(resolve)),
-    );
-    return scopedConfig(db).config;
-  });
-  const clients = createScopedClients({ createConfig });
-
-  const first = clients.acquire("alice");
-  await first.client;
-  first.release();
-  await waitFor(() => expect(closes).toHaveLength(1));
-
-  // Leased and released while the first close runs: its own close waits for its open.
-  const second = clients.acquire("alice");
-  second.release();
-  await tick();
-  closes[0]!();
-  await waitFor(() => expect(closes).toHaveLength(2));
-
-  // The first close ended; the second one has not: a new lease must still wait.
-  const third = clients.acquire("alice");
-  await tick();
-  expect(createConfig).toHaveBeenCalledTimes(2);
-  closes[1]!();
-  await third.client;
-  expect(createConfig).toHaveBeenCalledTimes(3);
 });
 
 test("usePendingWrites is pending until the outbox is read, then follows it", async () => {

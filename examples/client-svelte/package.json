@@ -1,0 +1,29 @@
+{
+  "name": "example-client-svelte",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vp dev",
+    "build": "svelte-check --tsconfig ./tsconfig.json && vp build",
+    "preview": "vp preview",
+    "check": "vp check"
+  },
+  "dependencies": {
+    "@ez-kits/sync-client-core": "workspace:*",
+    "@ez-kits/sync-client-drizzle-adapter": "workspace:*",
+    "@ez-kits/sync-client-storage-sqljs": "workspace:*",
+    "@ez-kits/sync-client-svelte": "workspace:*",
+    "drizzle-orm": "catalog:",
+    "sql.js": "catalog:",
+    "svelte": "catalog:"
+  },
+  "devDependencies": {
+    "@sveltejs/ts-content-mapper": "catalog:",
+    "@sveltejs/vite-plugin-svelte": "catalog:",
+    "svelte-check": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

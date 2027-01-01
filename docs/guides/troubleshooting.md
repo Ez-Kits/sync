@@ -107,9 +107,21 @@ Check, in order:
 
 This is by design. One tab, the **leader**, syncs for all of them. The others show status `idle`. When the leader closes, another tab takes over.
 
-### A live query shows stale results after a prop or state change (React)
+### A live query shows stale results after a prop or state change
 
-`useLiveQuery` restarts only when `collections` or `deps` change. Put every prop and state value its `query` reads in `deps`. See [React](react.md#read-data-with-uselivequery).
+:::only{react}
+`useLiveQuery` restarts only when `collections` or `deps` change. Put every prop and state value its `query` reads in `deps`.
+:::
+
+:::only{vue,svelte,solid}
+`useLiveQuery` tracks only what `query` reads before its first `await`. Read the rest into a variable first.
+:::
+
+:::only{svelte,solid}
+Do not destructure the result of `useLiveQuery`. That keeps the first values.
+:::
+
+See [When an input changes](components.md#when-an-input-changes).
 
 ### A live query never updates
 
