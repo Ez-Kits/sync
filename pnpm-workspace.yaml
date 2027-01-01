@@ -2,6 +2,7 @@ packages:
   - packages/*
   - examples/*
   - "!examples/react-native"
+  - "!examples/quick-start"
   - crates/ezsync-wasm
 
 catalog:

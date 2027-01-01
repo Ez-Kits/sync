@@ -46,7 +46,7 @@ A collection with its own adapter is synced by that adapter only: the client-lev
 A sync adapter can declare the collections it syncs in a `collections` array. The Firebase adapters fill it in from the collection configs you pass them. The client-level adapter then gets the outbox events of those collections only. An adapter without `collections` gets the events of every collection that has no adapter of its own.
 
 > [!TIP]
-> **Local-only collections.** A write to a collection that no adapter syncs (it has no adapter of its own, and the client-level adapter does not list it, or there is none) never enters the outbox. The row is written and the change is published as usual, but nothing is queued for a push. Syncing such a collection later does not push the writes made before: only writes made while an adapter covers the collection are pushed.
+> **Local-only collections.** A write to a collection that no adapter syncs (it has no adapter of its own, and the client-level adapter does not list it, or there is none) never enters the outbox. The row is written and the change is published as usual, but nothing is queued for a push. Syncing such a collection later does not push the writes made before. To send them, [save the old rows once more](../getting-started/quick-start.md#step-7%3A-sync-with-firestore).
 
 ## Sync status
 
@@ -120,31 +120,31 @@ Wait for `caughtUp` (the default of `waitForPulled`) only for flows that read ev
 ```ts
 const stop = client.subscribePendingWrites(({ total, rejected }) => {
   line.textContent = total ? `${total} changes waiting` : "Synced";
-  if (rejected) warning.textContent = `${rejected} changes were refused`;
+  if (rejected) warning.textContent = `${rejected} changes were rejected`;
 });
 
 const { total, rejected, byCollection } = await client.getPendingWrites(); // one-off read
 ```
 
-The listener is called once the outbox was read, then after every local write (in any tab), every confirmed push, and every parked or discarded write. It works before `startSync()` and while offline, and every tab sees the same counts.
+The listener is called once the outbox was read, then after every local write (in any tab), every confirmed push, and every rejected or discarded write. It works before `startSync()` and while offline, and every tab sees the same counts.
 
 | Field          | Meaning                                                                                            |
 | -------------- | -------------------------------------------------------------------------------------------------- |
-| `total`        | Outbox events not yet confirmed by the backend, parked ones included. Two writes to a row count 2. |
-| `rejected`     | Of those, the writes parked after a refusal (see [Handle refused writes](rejected-writes.md)).           |
+| `total`        | Outbox events not yet confirmed by the backend, rejected ones included. Two writes to a row count 2. |
+| `rejected`     | Of those, the writes set aside after a rejection (see [Handle rejected writes](rejected-writes.md)).           |
 | `byCollection` | `total` per collection name; collections with nothing pending are left out.                        |
 
-`rejected` is known to the leading tab once it tried to push: after a reload, parked writes count as plain pending until their first retry is refused again.
+`rejected` is known to the leading tab once it tried to push: after a reload, rejected writes count as plain pending until their first retry is rejected again.
 
 ### Wait until everything is pushed
 
-`waitForPushed()` resolves once the outbox holds nothing but parked writes, e.g. before deleting a database you copied from:
+`waitForPushed()` resolves once the outbox holds nothing but rejected writes, e.g. before deleting a database you copied from:
 
 ```ts
 await client.waitForPushed({ timeoutMs: 15_000 });
 ```
 
-It ignores parked writes, since they may never be accepted; check `rejected` yourself. It rejects with a `WaitForPushedError` (`reason`: `"offline"`, `"timeout"` or `"disposed"`, and `pending`, the last counts) when writes are pending while offline, after `timeoutMs`, or when the client is disposed. Writes are only pushed while sync runs in the leading tab, so call `startSync()` first, and pass a timeout.
+It ignores rejected writes, since they may never be accepted; check `rejected` yourself. It rejects with a `WaitForPushedError` (`reason`: `"offline"`, `"timeout"` or `"disposed"`, and `pending`, the last counts) when writes are pending while offline, after `timeoutMs`, or when the client is disposed. Writes are only pushed while sync runs in the leading tab, so call `startSync()` first, and pass a timeout.
 
 ## Online and offline
 
@@ -172,7 +172,7 @@ You rarely need the role, except to explain in your UI why a tab says "synced by
 
 ## Retrying failed pushes
 
-Pushes that fail because of the network or a server error are retried automatically with a growing delay. Writes the backend **refuses** (security rules, validation) are handled differently: they are parked and retried less often, without blocking other writes. See [Handle refused writes](rejected-writes.md).
+Pushes that fail because of the network or a server error are retried automatically with a growing delay. Writes the backend **rejects** (security rules, validation) are handled differently: they are set aside and retried less often, without blocking other writes. See [Handle rejected writes](rejected-writes.md).
 
 ## Pull checkpoints
 
@@ -208,32 +208,7 @@ If the local database is deleted, its checkpoints go with it, and the next pull 
 
 ## Sign-in and sign-out
 
-Ez Sync does not manage authentication. A typical flow:
-
-```ts
-onSignIn(() => {
-  client.startSync();
-  client.retryRejectedPushes(); // push writes refused while signed out
-});
-
-onSignOut(async () => {
-  // Wiping local data loses writes that were not pushed yet: check first.
-  const { total } = await client.getPendingWrites();
-  if (total > 0) {
-    try {
-      await client.waitForPushed({ timeoutMs: 15_000 });
-    } catch {
-      return warn(`${total} changes haven't synced yet. Connect to the internet first.`);
-    }
-    // Parked (refused) writes are still in the outbox: decide whether to drop them.
-  }
-  // Delete the local database in every tab. Parked writes are still in the outbox, so this
-  // rejects with a PendingWritesError unless you drop them.
-  await client.destroy({ ifPendingWrites: "discard" });
-});
-```
-
-For per-user data, consider one storage `key` and database name per user, so users never see each other's local data.
+Start sync after sign-in, and call `client.retryRejectedPushes()` to send what the server rejected before. Give each user a database of their own, and decide on sign-out if you keep it. See [Accounts](accounts.md) for the code.
 
 ## Deleting the local database
 
@@ -251,7 +226,7 @@ try {
 ```
 
 - **Every tab.** It tells every tab with the same storage `key` to close, waits for them, then deletes the data with the engine's own method. Even the OPFS pool of SQLite WASM, which only one worker can hold, works this way. The other tabs' clients are disposed: their status turns `stopped` and their `subscribeDestroyed` listeners run, so they can send the user to sign-in.
-- **Unpushed writes.** By default it refuses while the outbox has writes, parked ones included: it rejects with a `PendingWritesError` (`pending`: the counts) and the client keeps running. Pass `ifPendingWrites: "discard"` to delete them anyway. The check sees this tab's view, so a write committed in another tab at the same moment can still be lost.
+- **Unpushed writes.** By default it does nothing while the outbox has writes, rejected ones included: it rejects with a `PendingWritesError` (`pending`: the counts) and the client keeps running. Pass `ifPendingWrites: "discard"` to delete them anyway. The check sees this tab's view, so a write committed in another tab at the same moment can still be lost.
 - **Safe to call twice.** Once the database is gone, `destroy()` resolves at once, in any tab. Deleting a database that never existed also resolves.
 - **`dispose({ deleteDatabase: true })`** does the same, if you prefer to decide at dispose time.
 - **Without a client**, for example to delete a database left behind by an interrupted flow: `await dbStorage.destroy()`. It does not check the outbox.
@@ -274,4 +249,4 @@ startDBStorageWorker<SqliteWasmEngineOptions>({
 
 - [Sync with Cloud Firestore](../backends/firestore.md)
 - [Resolve conflicts](conflict-resolution.md)
-- [Handle refused writes](rejected-writes.md)
+- [Handle rejected writes](rejected-writes.md)

@@ -167,7 +167,7 @@ defineFirestoreCollectionSyncAdapterConfig({
 });
 ```
 
-- **The preview** runs once with `getDocsFromServer`. Its rows commit right away (without a checkpoint), the collection becomes `available`, and `hasRemoteData` is answered. The full listener opens after it and delivers those rows again, which is harmless. Offline or refused, the preview is skipped and the full pull answers instead.
+- **The preview** runs once with `getDocsFromServer`. Its rows commit right away (without a checkpoint), the collection becomes `available`, and `hasRemoteData` is answered. The full listener opens after it and delivers those rows again, which is harmless. Offline or rejected, the preview is skipped and the full pull answers instead.
 - **The count** runs `getCountFromServer` on the full pull query, for `progress.total`. It costs one read per 1,000 documents (at least one), so it is off by default.
 - The collection is `caughtUp` on the listener's first snapshot that comes from the server, not the cache.
 
@@ -181,7 +181,7 @@ A local delete does not remove the Firestore document. By default it writes a **
 { "deleted": true, "deletedAt": 1767225600000 }
 ```
 
-A collection with [revisions](../guides/conflict-resolution.md#exact-conflicts-with-revisions) leaves `deletedAt` out, because it does not rely on device clocks. Other devices then see the document change, notice `deleted: true`, and delete their local row. A real document removal would be invisible to a device that was offline when it happened.
+A collection with [revisions](../guides/revisions.md) leaves `deletedAt` out, because it does not rely on device clocks. Other devices then see the document change, notice `deleted: true`, and delete their local row. A real document removal would be invisible to a device that was offline when it happened.
 
 You can change both sides:
 
@@ -223,20 +223,20 @@ The path is fixed when the adapter is created, so create the sync client after s
 
 ## Security rules and errors
 
-Firestore checks every write against your security rules. When a write is refused, the adapter tells Ez Sync whether retrying could help:
+Firestore checks every write against your security rules. When a write is rejected, the adapter tells Ez Sync whether retrying could help:
 
 | Firestore error code                                                           | Ez Sync does                                                                                          |
 | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
-| `permission-denied`, `invalid-argument`, `out-of-range`, `failed-precondition` | **Parks** the write and reports it with `onPushRejected`. See [Handle refused writes](../guides/rejected-writes.md). |
+| `permission-denied`, `invalid-argument`, `out-of-range`, `failed-precondition` | **Sets aside** the write and reports it with `onPushRejected`. See [Handle rejected writes](../guides/rejected-writes.md). |
 | `unauthenticated`, `unavailable`, `deadline-exceeded`, others                  | Retries with backoff.                                                                                |
 
-A user who is signed out typically gets `permission-denied`: their writes are parked, not lost. Call `client.retryRejectedPushes()` after sign-in.
+A user who is signed out typically gets `permission-denied`: their writes are set aside, not lost. Call `client.retryRejectedPushes()` after sign-in.
 
-Pulls that fail (for example a listener refused by rules, or a missing index) are retried with backoff and reported through the sync status.
+Pulls that fail (for example a listener rejected by rules, or a missing index) are retried with backoff and reported through the sync status.
 
 ## Exact conflicts
 
-Set `revisionField` to detect conflicts exactly, without device clocks. Your security rules must enforce it: without them, devices can silently keep different data. See [revisions](../guides/conflict-resolution.md#exact-conflicts-with-revisions).
+Set `revisionField` to detect conflicts exactly, without device clocks. Your security rules must enforce it: without them, devices can silently keep different data. See [revisions](../guides/revisions.md).
 
 ## One collection only
 

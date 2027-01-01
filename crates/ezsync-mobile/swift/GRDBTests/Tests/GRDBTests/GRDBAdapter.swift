@@ -1,4 +1,4 @@
-// The adapter of docs/guides/ios.md. Keep them the same.
+// The adapter of docs/ios/own-database.md. Keep them the same.
 import EzSync
 import GRDB
 

@@ -34,7 +34,7 @@ function createTauriDBStorage(options: TauriDBStorageOptions): DBStorage;
 function openTauriEngine(options: TauriEngineOptions): Promise<DBEngine>;
 ```
 
-Takes `filename` and returns a [`DBEngine`](core.md#dbengine-and-related-types), to build a storage yourself.
+Takes `filename` and returns a [`DBEngine`](storage.md#dbengine-and-related-types), to build a storage yourself.
 
 Behaviour:
 

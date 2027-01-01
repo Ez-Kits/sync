@@ -1,4 +1,4 @@
-// The adapter of docs/guides/ios.md, to check that it compiles. Keep them the same.
+// The adapter of docs/ios/own-server.md, to check that it compiles. Keep them the same.
 import EzSync
 import Foundation
 

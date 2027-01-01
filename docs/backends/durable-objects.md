@@ -15,33 +15,24 @@ This guide goes from zero to syncing in eight steps. The [API reference](../api/
 
 ## 1. One schema for client and server
 
-Write your tables once, with Drizzle's SQLite builders, in a file both the app and the Worker import. The client uses them for its local tables; the server creates the same tables in the object.
+Write your tables once, with Drizzle's SQLite builders, in a file both the app and the Worker import. This is the table of the [quick start](../getting-started/quick-start.md), moved to a shared folder:
 
 ```ts file=shared/schema.ts
-import { defineRelations } from "drizzle-orm";
 import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
-
-export const lists = sqliteTable("lists", {
-  id: text().primaryKey(),
-  name: text().notNull(),
-});
 
 export const todos = sqliteTable("todos", {
   id: text().primaryKey(),
-  listId: text("list_id")
-    .notNull()
-    .references(() => lists.id, { onDelete: "cascade" }),
   title: text().notNull(),
-  done: integer().notNull().default(0),
+  completed: integer({ mode: "boolean" }).notNull().default(false),
+  updatedAt: integer().notNull(),
 });
 
-export const relations = defineRelations({ lists, todos }, (r) => ({
-  lists: { todos: r.many.todos() },
-  todos: { list: r.one.lists({ from: r.todos.listId, to: r.lists.id }) },
-}));
+export type Todo = typeof todos.$inferSelect;
 ```
 
-Rows travel with the Drizzle **property names** (`listId`), so client and server agree whatever the column names are. Keep `drizzle-orm` and `drizzle-kit` on the **same version** on both sides (`1.0.0-rc.5`).
+In the app, `src/db/schema.ts` becomes one line: `export * from "../../shared/schema";`.
+
+Rows travel with the Drizzle **property names** (`updatedAt`), so client and server agree whatever the column names are. Keep `drizzle-orm` and `drizzle-kit` on the **same version** on both sides (`1.0.0-rc.5`).
 
 Generate the server's migrations with drizzle-kit's `durable-sqlite` driver:
 
@@ -70,19 +61,18 @@ Subclass `SyncDurableObject` and name the synced collections. Their keys must be
 import { SyncDurableObject, type PushEvent } from "@ez-kits/sync-durable-object/server";
 import { verifyToken } from "./auth";
 import migrations from "./drizzle/migrations";
-import { lists, relations, todos } from "../shared/schema";
+import { todos } from "../shared/schema";
 
-export class SyncObject extends SyncDurableObject<Env, typeof relations> {
+export class SyncObject extends SyncDurableObject<Env> {
   migrations = migrations;
-  relations = relations;
-  collections = { lists: { table: lists }, todos: { table: todos } };
+  collections = { todos: { table: todos } };
 
   // Checks the token of a refresh on the open socket (step 5).
   override authenticate(token: string) {
     return verifyToken(token);
   }
 
-  // Optional: refuse a write for good. Runs inside the transaction, so no await.
+  // Optional: reject a write for good. Runs inside the transaction, so no await.
   override validate({ event }: { event: PushEvent }) {
     if (typeof event.data?.title === "string" && event.data.title.length > 500) {
       return { reject: "invalid-argument" as const };
@@ -92,7 +82,7 @@ export class SyncObject extends SyncDurableObject<Env, typeof relations> {
 }
 ```
 
-The object handles pushes, pulls and sockets itself. Use `this.db` (Drizzle, with `db.query` typed by your relations) to read, and `this.write([...])` to change rows from your own code so that devices receive the change.
+The object handles pushes, pulls and sockets itself. Use `this.db` (Drizzle) to read, and `this.write([...])` to change rows from your own code so that devices receive the change.
 
 ## 3. The Worker: authenticate, then route
 
@@ -159,11 +149,10 @@ Define the collections from the same tables and create the adapter:
 import { createSyncClient } from "@ez-kits/sync-client-core";
 import { defineDrizzleCollection } from "@ez-kits/sync-client-drizzle-adapter";
 import { createDurableObjectSyncAdapter } from "@ez-kits/sync-durable-object/client";
-import { lists, todos } from "../shared/schema";
+import { todos } from "../shared/schema";
 
-const listsCollection = defineDrizzleCollection({ name: "lists", table: lists });
 const todosCollection = defineDrizzleCollection({ name: "todos", table: todos });
-const collections = [listsCollection, todosCollection];
+const collections = [todosCollection];
 
 const syncAdapter = createDurableObjectSyncAdapter({
   url: "https://my-app.example.com/api/sync",
@@ -175,9 +164,9 @@ const client = createSyncClient({ collections, dbAdapter, syncAdapter });
 client.startSync();
 ```
 
-Mobile apps connect to the same server: see [iOS](../guides/ios.md), [Android](../guides/android.md) and [React Native](../guides/react-native.md).
+Mobile apps connect to the same server: see [iOS](../ios/quick-start.md#step-5%3A-sync), [Android](../android/quick-start.md#step-5%3A-sync) and [React Native](../react-native/quick-start.md#step-4%3A-sync).
 
-`getToken` is called on every connect and every HTTP request, so return a fresh token each time (most auth SDKs cache and refresh for you). Create the client after sign-in; when the user changes, `dispose()` it and create a new one on a new storage `key`.
+`getToken` is called on every connect and every HTTP request, so return a fresh token each time (most auth SDKs cache and refresh for you). Create the client after sign-in; when the user changes, `dispose()` it and create a new one on a new storage `key`. See [Accounts](../guides/accounts.md).
 
 **Token refresh on the open socket.** When the token passed in `expiresAt` runs out, the object answers the socket's next message with `unauthenticated`. The client calls `getToken()` and sends it in an `auth` message on the same socket, which the object checks with `authenticate`; nothing reconnects and nothing is pulled again. A socket that stays expired closes with `4001`, and the client reconnects with a fresh token.
 
@@ -186,8 +175,8 @@ Mobile apps connect to the same server: see [iOS](../guides/ios.md), [Android](.
 - **Pull** goes over one WebSocket per device. The client asks for pages after its checkpoints (one number per collection), 500 changes at a time, until `caught-up`. From then on every commit reaches the open sockets at once, as its changes, or as a `poke` when larger than `maxMessageBytes`, after which the client pulls again.
 - **Push** goes over the socket while it is open and authenticated, and over `POST {url}/push` otherwise, for example while the socket is still connecting. Pushes are split into requests of up to 500 events and 1 MB (`pushLimits`).
 - **Polling.** When the platform has no `WebSocket`, or 3 sockets in a row fail to open (a proxy that blocks them, say), the client pulls over `POST {url}/pull` every 30 s (`pollIntervalMs`) instead and tries a socket again every 5 minutes. The app sees no error.
-- **Conflicts** are exact: every collection is revisioned, and the object refuses a write whose revision doesn't follow the stored one. Core then resolves it with your [conflict resolution](../guides/conflict-resolution.md).
-- **Rejections** from `validate` (and unknown collections or columns) are permanent: core [parks the write](../guides/rejected-writes.md), and the rest of the batch still syncs.
+- **Conflicts** are exact: every collection is revisioned, and the object rejects a write whose revision doesn't follow the stored one. Core then resolves it with your [conflict resolution](../guides/conflict-resolution.md).
+- **Rejections** from `validate` (and unknown collections or columns) are permanent: core [sets the write aside](../guides/rejected-writes.md), and the rest of the batch still syncs.
 
 ## 7. Preview and count
 
@@ -220,7 +209,55 @@ async deleteAccount() {
 await env.SYNC.getByName(uid).deleteAccount();
 ```
 
-It wipes the object's storage, closes every socket with `4410` and refuses every later push and pull. Devices treat `4410` as permanent and stop syncing; dispose the client and delete the local database there.
+It wipes the object's storage, closes every socket with `4410` and rejects every later push and pull. Devices treat `4410` as permanent and stop syncing; dispose the client and delete the local database there.
+
+## Delete rows together
+
+An app often has rows that belong to another row, such as the todos of a list. On the server, a foreign key can delete them together:
+
+```ts file=shared/schema.ts
+import { defineRelations } from "drizzle-orm";
+import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+
+export const lists = sqliteTable("lists", {
+  id: text().primaryKey(),
+  name: text().notNull(),
+});
+
+export const todos = sqliteTable("todos", {
+  id: text().primaryKey(),
+  listId: text()
+    .notNull()
+    .references(() => lists.id, { onDelete: "cascade" }), // only the server uses this
+  title: text().notNull(),
+  completed: integer({ mode: "boolean" }).notNull().default(false),
+  updatedAt: integer().notNull(),
+});
+
+export const relations = defineRelations({ lists, todos }, (r) => ({
+  lists: { todos: r.many.todos() },
+  todos: { list: r.one.lists({ from: r.todos.listId, to: r.lists.id }) },
+}));
+```
+
+Add the new collection to the object. `relations` is optional, and types `this.db.query`:
+
+```ts file=worker/sync-object.ts
+import { SyncDurableObject } from "@ez-kits/sync-durable-object/server";
+import migrations from "./drizzle/migrations";
+import { lists, relations, todos } from "../shared/schema";
+
+export class SyncObject extends SyncDurableObject<Env, typeof relations> {
+  migrations = migrations;
+  relations = relations;
+  collections = { lists: { table: lists }, todos: { table: todos } };
+}
+```
+
+When a device deletes a list, the object deletes its todos and tells every device about each one.
+
+> [!WARNING]
+> **Leave the foreign key out of the local table.** drizzle-kit writes `REFERENCES` into the server's SQL. Do not copy that part into the `CREATE TABLE` of the app, because a pull can bring a todo before its list. See [No foreign keys between synced tables](../guides/database-schema.md#no-foreign-keys-between-synced-tables).
 
 ## Testing
 
@@ -241,7 +278,7 @@ The package's own end-to-end tests are a working example: [`packages/sync-durabl
 
 ## Guarantees
 
-- **Applied once.** Each push carries the device's `clientId`: a random id core keeps with the outbox, shared by every tab on that database and new after local storage is wiped. Each record remembers which device wrote its current revision. An event from that same device with a `rev` at or below the stored one is a resend, and is answered as applied without writing again. Core keeps each record's writes in order, holding later ones behind a refused one, so a refused or held write was never applied and its retry goes through normally. Nothing is kept per event, so there is nothing to prune.
+- **Applied once.** Each push carries the device's `clientId`: a random id core keeps with the outbox, shared by every tab on that database and new after local storage is wiped. Each record remembers which device wrote its current revision. An event from that same device with a `rev` at or below the stored one is a resend, and is answered as applied without writing again. Core keeps each record's writes in order, holding later ones behind a rejected one, so a rejected or held write was never applied and its retry goes through normally. Nothing is kept per event, so there is nothing to prune.
 - **All or nothing.** The events of one push request apply in one SQLite transaction. A conflict or a rejection rolls the whole request back.
 - **Reply after commit.** A push is answered only after its transaction committed. A lost reply, or an object evicted before replying, leaves the push in the outbox; the retry is then answered as already applied.
 - **No skipped pulls.** Every change gets the next sequence number in the same transaction that writes it, and the client saves a checkpoint only once it has applied everything up to it. A socket goes live in the same turn as its last page, so no commit falls between the pull and the live stream.

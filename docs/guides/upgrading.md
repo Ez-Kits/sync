@@ -1,5 +1,6 @@
 ---
-title: Upgrade to 0.5
+title: Upgrade the web client to 0.5
+sidebarTitle: Upgrade to 0.5
 description: What changes when you move from 0.4.
 demo: false
 ---

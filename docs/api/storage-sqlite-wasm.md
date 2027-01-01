@@ -22,7 +22,7 @@ Guide: [Set up SQLite WASM](../guides/storage-engines.md#sqlite-wasm).
 function createSqliteWasmDBStorage(options: SqliteWasmDBStorageOptions): DBStorage;
 ```
 
-`createWorkerDBStorage` with `dialect: "sqlite"`. Takes `worker`, `key`, `engineOptions`, `requestTimeoutMs` and `transactionTimeoutMs`, like [`createWorkerDBStorage`](core.md#createworkerdbstorage).
+`createWorkerDBStorage` with `dialect: "sqlite"`. Takes `worker`, `key`, `engineOptions`, `requestTimeoutMs` and `transactionTimeoutMs`, like [`createWorkerDBStorage`](storage.md#createworkerdbstorage).
 
 ### `SqliteWasmEngineOptions`
 

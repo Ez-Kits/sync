@@ -18,7 +18,7 @@ function show(stage: Stage, client: Client, server: ReturnType<typeof startServe
   showSides(stage, client, server);
   const waiting = stage.list("Outbox", "Empty");
   client.subscribePendingWrites(({ total, rejected }) =>
-    waiting.show(total ? [`${total} waiting`, `${rejected} refused`] : []),
+    waiting.show(total ? [`${total} waiting`, `${rejected} rejected`] : []),
   );
   client.startSync();
 }
@@ -33,10 +33,10 @@ export default defineDemo({
   tabs: [
     {
       title: "Get notified",
-      hint: "This server refuses anything called Spam. Other todos still go through.",
+      hint: "This server rejects anything called Spam. Other todos still go through.",
       async run(stage) {
         const { server, parts } = withServer();
-        server.refuses = isSpam;
+        server.rejects = isSpam;
         pretend({ createSyncClient, todosCollection, ...parts, showToast: (text: string) => stage.say(text) });
         const { client } = await getNotified();
         spamButtons(stage, client);
@@ -45,11 +45,11 @@ export default defineDemo({
     },
     {
       title: "Signed out",
-      hint: "Add a todo while signed out. The server refuses it, and takes it once you sign in.",
+      hint: "Add a todo while signed out. The server rejects it, and takes it once you sign in.",
       async run(stage) {
         const { server, parts } = withServer();
         let signedIn = false;
-        server.refuses = () => !signedIn;
+        server.rejects = () => !signedIn;
         const client = openClient(parts);
         pretend({ client });
         signInAs(null);
@@ -70,10 +70,10 @@ export default defineDemo({
     },
     {
       title: "Discard",
-      hint: "Here the app gives up on a refused write. The todo stays on this device only.",
+      hint: "Here the app gives up on a rejected write. The todo stays on this device only.",
       async run(stage) {
         const { server, parts } = withServer();
-        server.refuses = isSpam;
+        server.rejects = isSpam;
         pretend({ isForever: () => true });
         const client = openClient(parts, discard);
         spamButtons(stage, client);

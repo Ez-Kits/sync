@@ -42,7 +42,7 @@ function serveElectronDBStorage(
 ): () => void;
 ```
 
-Call it once in the main process, before opening a window. `engine` is an `open` function or `{ open, destroy }`, as for [`startDBStorageWorker`](core.md#startdbstorageworker). `open` receives `{ key }` and runs only for the leading window. Without `destroy`, a window cannot delete the database.
+Call it once in the main process, before opening a window. `engine` is an `open` function or `{ open, destroy }`, as for [`startDBStorageWorker`](storage.md#startdbstorageworker). `open` receives `{ key }` and runs only for the leading window. Without `destroy`, a window cannot delete the database.
 
 | Option      | Type                               | Default       | Description                                                      |
 | ----------- | ---------------------------------- | ------------- | ---------------------------------------------------------------- |

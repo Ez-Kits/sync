@@ -4,7 +4,9 @@ description: Write a sync adapter for a backend of your own.
 buildsOn: [getting-started/quick-start]
 ---
 
-This page is for TypeScript. In a native app, write the adapter in [Swift](../guides/ios.md#sync-with-your-own-server) or [Kotlin](../guides/android.md#sync-with-your-own-server).
+This page is for the web client. Write the adapter for a mobile app in [Swift](../ios/own-server.md), [Kotlin](../android/own-server.md) or [React Native](../react-native/own-server.md).
+
+No server yet? [A small server](rest-server.md) is one file that works with the adapter on this page.
 
 A **sync adapter** connects Ez Sync to a backend. It is an object with two functions:
 
@@ -76,17 +78,17 @@ Rules:
 
 | You throw...                                              | Ez Sync does                                                                                                                                                                                                                                                       |
 | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PushRejectedError` (or any error with `permanent: true`) | The backend refused the write and would refuse it again (validation, permissions). Ez Sync splits the push into halves until it finds the refused events, pushes the others, and **parks** the refused ones (see [Handle refused writes](../guides/rejected-writes.md)). |
+| `PushRejectedError` (or any error with `permanent: true`) | The backend rejected the write and would reject it again (validation, permissions). Ez Sync splits the push into halves until it finds the rejected events, pushes the others, and **sets aside** the rejected ones (see [Handle rejected writes](../guides/rejected-writes.md)). |
 | `PushConflictError` (collections with revisions)          | Another device wrote these records first. Ez Sync sends `error.events` (their server state, with `rev`) to the conflict resolver, stores each `rev` and pushes again.                                                                                              |
 | Anything else                                             | A temporary failure. Ez Sync retries the push with exponential backoff, re-sending whatever is still in the outbox.                                                                                                                                                |
 
-Mark an error permanent **only** when resending the same data cannot succeed until something changes (rules, sign-in, data). Network errors, timeouts, rate limits, server errors and expired tokens are temporary. When in doubt, do not mark it permanent: a wrongly retried write is just delayed, while a wrongly parked one waits until the next retry.
+Mark an error permanent **only** when resending the same data cannot succeed until something changes (rules, sign-in, data). Network errors, timeouts, rate limits, server errors and expired tokens are temporary. When in doubt, do not mark it permanent: a wrongly retried write is just delayed, while a wrongly rejected one waits until the next retry.
 
-For the narrowing to work, a push request should be **all-or-nothing**: if the backend refuses one event in a request, it saves none of them.
+For the narrowing to work, a push request should be **all-or-nothing**: if the backend rejects one event in a request, it saves none of them.
 
 ## Example: a REST API
 
-The backend in this example has two endpoints:
+The backend in this example has two endpoints. You find a complete one in [A small server](rest-server.md).
 
 ```text
 GET  /sync/<collection>?since=<cursor>
@@ -95,7 +97,7 @@ GET  /sync/<collection>?since=<cursor>
 POST /sync
      body { "events": [{ "eventId", "collection", "type", "id", "data" }, ...] }
      → 200 when every event is saved (events with a known eventId are skipped)
-     → 403 / 422 when an event is refused (nothing is saved)
+     → 403 / 422 when an event is rejected (nothing is saved)
 ```
 
 The cursor is an opaque string from the server, for example the last change's sequence number. The adapter polls for changes. A WebSocket or server-sent events version has the same shape: open the connection in `pull`, call `commitChanges` per message, close it in the cleanup.
@@ -228,9 +230,9 @@ export function createRestSyncAdapter<C extends CollectionConfigMap>(
         body: JSON.stringify({ events: body }),
       });
 
-      // Refused for good: the same events would be refused again.
+      // Rejected for good: the same events would be rejected again.
       if (response.status === 403 || response.status === 422) {
-        throw new PushRejectedError(`The server refused the write (${response.status}).`);
+        throw new PushRejectedError(`The server rejected the write (${response.status}).`);
       }
       // Anything else that is not a success is retried with backoff.
       if (!response.ok) throw new Error(`Push failed with ${response.status}`);
@@ -270,7 +272,8 @@ A factory that is not given the configs cannot infer the types: TypeScript check
 ### What the server must do
 
 - **Pull:** return changes with a cursor greater than `since`, in cursor order, with the cursor of the last returned change. Include deletes (keep tombstones, or a change log) so offline devices learn about them.
-- **Push:** apply the events of a request in order and atomically; skip events whose `eventId` was already applied; return `403` / `422` (and save nothing) when one is refused.
+- **Push:** apply the events of a request in order and atomically; skip events whose `eventId` was already applied; return `403` / `422` (and save nothing) when one is rejected.
+- **Updates of unknown records:** save an `update` as a new record when its id is not there. This happens when an app [sends rows from before it had sync](../getting-started/quick-start.md#step-7%3A-sync-with-firestore).
 - **Authorize** every request. Ez Sync sends whatever the user wrote locally.
 
 ## A fake adapter for tests
@@ -340,7 +343,7 @@ A collection can carry its own adapter (`defineDrizzleCollection({ ..., syncAdap
 - [ ] Changes with equal cursor values are not skipped.
 - [ ] `push` resolves only after the backend saved the events, and awaits `commitChanges`.
 - [ ] Pushing the same events twice is harmless.
-- [ ] Permanent refusals throw `PushRejectedError`; everything else throws a normal error.
+- [ ] Permanent rejections throw `PushRejectedError`; everything else throws a normal error.
 - [ ] Errors never include record data in their messages (they end up in logs and sync status).
 - [ ] Round trip with two clients on two databases: a write in one appears in the other, including updates and deletes.
 

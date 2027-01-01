@@ -4,7 +4,7 @@ description: Add the provider, and read data with a hook.
 buildsOn: [getting-started/quick-start, backends/custom]
 ---
 
-`@ez-kits/sync-client-react` gives you a provider and four hooks.
+`@ez-kits/sync-client-react` gives you a provider and four hooks. New to Ez Sync? The [React quick start](../getting-started/quick-start-react.md) builds a whole app with them.
 
 ```bash
 npm install @ez-kits/sync-client-react
@@ -160,7 +160,7 @@ function RoleBadge() {
 function SyncLine() {
   const { total, rejected, isPending } = usePendingWrites();
   if (isPending) return null;
-  if (rejected) return <small>{rejected} changes were refused</small>;
+  if (rejected) return <small>{rejected} changes were rejected</small>;
   return <small>{total ? `${total} changes waiting for signal` : "Synced"}</small>;
 }
 ```
@@ -189,7 +189,7 @@ function Todos() {
 
 ## One client per user
 
-When each user syncs their own data (a per-user Firestore path, or a query that filters by user), give each user their own local database too. Then switching users never mixes rows, pending writes or checkpoints. `createScopedSyncClientReact` builds one client per **scope** from a function:
+When each user syncs their own data (a per-user Firestore path, or a query that filters by user), give each user their own local database too. Then switching users never mixes rows, pending writes or checkpoints. See [Accounts](accounts.md) for what to do on sign-out. `createScopedSyncClientReact` builds one client per **scope** from a function:
 
 ```ts file=src/sync.ts
 import { createScopedSyncClientReact } from "@ez-kits/sync-client-react";
@@ -236,7 +236,7 @@ function Root() {
 
 - **Switching users** disposes the previous client and remounts `<App />` with the new one. The hooks work exactly as above.
 - **Pending writes are kept.** A user's unpushed writes stay in their database and are pushed the next time that user signs in.
-- **Switch only once the user is signed in**, so that security rules do not refuse the first pushes.
+- **Switch only once the user is signed in**, so that security rules do not reject the first pushes.
 - **Every tab must switch.** Firebase Auth's state is shared across tabs, so driving `scope` from `onAuthStateChanged` covers this. A switch of your own can use the `storage` event, as the examples do.
 - **When the database cannot open**, the provider throws to the nearest error boundary.
 

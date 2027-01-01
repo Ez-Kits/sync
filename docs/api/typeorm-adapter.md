@@ -85,14 +85,14 @@ The data source is opened by the adapter's `initialize()`, which the sync client
 
 ### The returned adapter
 
-`TypeOrmDBAdapter` implements [`BaseDBAdapter`](core.md#db-adapter-contract), plus:
+`TypeOrmDBAdapter` implements [`BaseDBAdapter`](contracts.md#db-adapter-contract), plus:
 
 | Member            | Description                                                                                                                                       |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `db`              | The TypeORM `DataSource`, with `db.repositories.<collection>`: a typed `Repository` per collection. Same as `queryBuilder`. Use it for **reads**. |
 | `schema`          | `{ [collectionName]: entityClass }`. Same as `querySchema`.                                                                                       |
 | `transaction(fn)` | Run `fn(tx, context)` in one transaction. `context.native` is the TypeORM `EntityManager` of the transaction; `context.sql` runs raw SQL in it.   |
-| others            | See [the contract](core.md#db-adapter-contract).                                                                                           |
+| others            | See [the contract](contracts.md#db-adapter-contract).                                                                                           |
 
 ```ts
 client.liveQuery({

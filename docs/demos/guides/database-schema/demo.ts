@@ -1,6 +1,7 @@
 import type { DBExecutor } from "@ez-kits/sync-client-core";
+import { openSqlJsEngine } from "@ez-kits/sync-client-storage-sqljs/worker";
 import { defineDemo } from "ez-demo";
-import { openStorage } from "./shared/src/setup";
+import wasmUrl from "sql.js/dist/sql-wasm.wasm?url";
 import { dbStorage } from "./storage";
 import { migrate } from "./write-migrations-that-can-run-many-times/src/db/migrations";
 
@@ -28,7 +29,7 @@ export default defineDemo({
       hint: "A migration runs again on every visit. Nothing changes the second time.",
       async run(stage) {
         let times = 0;
-        const db = openStorage(async () => {});
+        const db = await openSqlJsEngine({ wasmUrl });
         const table = stage.list("todos", "No table yet");
         stage.button("Run the migrations", async () => {
           await migrate(db);

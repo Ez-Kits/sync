@@ -3,7 +3,9 @@ title: How it works
 description: The layers, the outbox, many tabs, and what is guaranteed.
 ---
 
-This page gives you the mental model. You do not need it to get started, but it explains almost every "why does it do that?" question.
+This page gives you the mental model of the web client, which Electron and Tauri apps use too. You do not need it to get started, but it explains almost every "why does it do that?" question.
+
+On iOS, Android and React Native, the outbox, the pull and the guarantees are the same. There are no tabs, and the engine opens the database itself.
 
 ## The layers
 
@@ -32,9 +34,9 @@ When you call `client.collections.todos.insert(todo)`:
 
 1. Ez Sync gives the write an **event id** and opens **one database transaction**.
 2. In that transaction it writes the row, and appends an **outbox event** ("create todo X"). A record with outbox events has unpushed changes.
-3. The transaction commits. All three parts are saved together, or none is.
+3. The transaction commits. Both are saved together, or neither is.
 4. Live queries in **every tab** re-run.
-5. If sync is running, the outbox is **pushed** to the backend. Only after the backend confirms is the event removed from the outbox. On a collection with [revisions](../guides/conflict-resolution.md#exact-conflicts-with-revisions), each pushed write carries the record's next `rev`, and the confirmation stores it.
+5. If sync is running, the outbox is **pushed** to the backend. Only after the backend confirms is the event removed from the outbox. On a collection with [revisions](../guides/revisions.md), each pushed write carries the record's next `rev`, and the confirmation stores it.
 
 Because the outbox is in the same database and the same transaction as the row, a crash or a closed tab never loses a write, and never pushes a write that was not saved locally.
 
@@ -51,7 +53,7 @@ If anything fails, nothing of the batch is kept, and the pull restarts from the 
 
 If a pulled change hits a record that still has outbox events (local writes not pushed yet), that is a **conflict**. By default the local writes win. You can change this with a [conflict resolver](../guides/conflict-resolution.md).
 
-On a collection with [revisions](../guides/conflict-resolution.md#exact-conflicts-with-revisions), the change's `rev` decides first: a stale echo is dropped, and only a write from another device counts as a conflict.
+On a collection with [revisions](../guides/revisions.md), the change's `rev` decides first: a stale echo is dropped, and only a write from another device counts as a conflict.
 
 ## Many tabs, one database
 
@@ -85,7 +87,7 @@ Do not write to these tables. Deleting the whole database (for example on sign-o
 - **No lost writes.** A write leaves the outbox only when the backend accepted it, or when your app discards it on purpose.
 - **Order is kept.** Writes are pushed in the order they were committed, across all tabs.
 - **No skipped pulls.** A pulled batch and its checkpoint are saved together.
-- **Refused writes do not block sync.** A write the backend refuses is set aside and retried later; everything else keeps syncing. See [Handle refused writes](../guides/rejected-writes.md).
+- **Rejected writes do not block sync.** A write the backend rejects is set aside and retried later; everything else keeps syncing. See [Handle rejected writes](../guides/rejected-writes.md).
 - **Your choice on conflicts.** A conflict is decided by your resolver, and the outbox is updated to match the decision.
 
 ## The trade-offs

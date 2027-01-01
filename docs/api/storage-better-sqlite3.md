@@ -20,7 +20,7 @@ Guide: [Node.js and tests](../guides/node-and-tests.md#keep-the-data-in-a-file).
 function createBetterSqlite3DBStorage(options?: BetterSqlite3DBStorageOptions): DBStorage;
 ```
 
-[`createLocalDBStorage`](core.md#createlocaldbstorage) with this engine. The process that calls it is always the leader. Open a file from **one** storage at a time: two storages, or two processes, on one file do not see each other's changes and would both sync them.
+[`createLocalDBStorage`](storage.md#createlocaldbstorage) with this engine. The process that calls it is always the leader. Open a file from **one** storage at a time: two storages, or two processes, on one file do not see each other's changes and would both sync them.
 
 | Option                 | Type                                | Default     | Description                                                                      |
 | ---------------------- | ----------------------------------- | ----------- | -------------------------------------------------------------------------------- |
@@ -40,7 +40,7 @@ function openBetterSqlite3Engine(
 ): Promise<BetterSqlite3Engine>;
 ```
 
-Takes `filename` and `databaseOptions`. Returns a [`DBEngine`](core.md#dbengine-and-related-types) with `database`, the underlying better-sqlite3 `Database`. Use it to build a storage yourself.
+Takes `filename` and `databaseOptions`. Returns a [`DBEngine`](storage.md#dbengine-and-related-types) with `database`, the underlying better-sqlite3 `Database`. Use it to build a storage yourself.
 
 Behaviour:
 
