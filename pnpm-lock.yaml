@@ -1038,12 +1038,6 @@ importers:
 
   packages/client-react-native:
     devDependencies:
-      '@ez-kits/sync-client-conflict-resolution':
-        specifier: workspace:*
-        version: link:../client-conflict-resolution
-      '@ez-kits/sync-client-core':
-        specifier: workspace:*
-        version: link:../client-core
       '@testing-library/dom':
         specifier: 'catalog:'
         version: 10.4.2

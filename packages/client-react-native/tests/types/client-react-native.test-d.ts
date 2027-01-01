@@ -1,9 +1,11 @@
-import { localWins, mergeFields } from "@ez-kits/sync-client-conflict-resolution";
+// Imported by path: as a dependency, a release of the web client would also release this package,
+// without the native libraries that it needs in the same version.
+import { localWins, mergeFields } from "../../../client-conflict-resolution/dist/index.mjs";
 import type {
   CollectionConfig,
   PushConflictError as CoreConflict,
   SyncAdapterFor,
-} from "@ez-kits/sync-client-core";
+} from "../../../client-core/dist/index.mjs";
 import { expectTypeOf, test } from "vite-plus/test";
 import {
   createSyncClient,
