@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.2.5](https://github.com/Ez-Kits/sync/compare/sync-client-storage-wa-sqlite-v0.2.4...sync-client-storage-wa-sqlite-v0.2.5) (2027-01-01)
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * devDependencies
+    * @ez-kits/sync-client-core bumped to 0.5.3
+  * peerDependencies
+    * @ez-kits/sync-client-core bumped to 0.5.3
+
 ## [0.2.4](https://github.com/Ez-Kits/sync/compare/sync-client-storage-wa-sqlite-v0.2.3...sync-client-storage-wa-sqlite-v0.2.4) (2027-01-01)
 
 

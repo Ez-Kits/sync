@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.1.5](https://github.com/Ez-Kits/sync/compare/sync-client-conflict-resolution-v0.1.4...sync-client-conflict-resolution-v0.1.5) (2027-01-01)
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * devDependencies
+    * @ez-kits/sync-client-core bumped to 0.5.3
+  * peerDependencies
+    * @ez-kits/sync-client-core bumped to 0.5.3
+
 ## [0.1.4](https://github.com/Ez-Kits/sync/compare/sync-client-conflict-resolution-v0.1.3...sync-client-conflict-resolution-v0.1.4) (2027-01-01)
 
 

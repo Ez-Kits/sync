@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.5.3](https://github.com/Ez-Kits/sync/compare/sync-client-drizzle-adapter-v0.5.2...sync-client-drizzle-adapter-v0.5.3) (2027-01-01)
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * devDependencies
+    * @ez-kits/sync-client-core bumped to 0.5.3
+    * @ez-kits/sync-client-storage-pglite bumped to 0.1.5
+    * @ez-kits/sync-client-storage-sqljs bumped to 0.1.5
+  * peerDependencies
+    * @ez-kits/sync-client-core bumped to 0.5.3
+
 ## [0.5.2](https://github.com/Ez-Kits/sync/compare/sync-client-drizzle-adapter-v0.5.1...sync-client-drizzle-adapter-v0.5.2) (2027-01-01)
 
 

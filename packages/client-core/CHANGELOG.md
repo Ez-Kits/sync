@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.5.3](https://github.com/Ez-Kits/sync/compare/sync-client-core-v0.5.2...sync-client-core-v0.5.3) (2027-01-01)
+
+
+### Features
+
+* use one client the same way in every framework ([#60](https://github.com/Ez-Kits/sync/issues/60)) ([6a67fca](https://github.com/Ez-Kits/sync/commit/6a67fca7e8d44142f6caca1c9e1aa73af95af0e8))
+
+
+### Bug Fixes
+
+* **client-core:** end live queries when the client is disposed ([#63](https://github.com/Ez-Kits/sync/issues/63)) ([4ca3719](https://github.com/Ez-Kits/sync/commit/4ca3719f4d89802f309adcfe8ddc8f6cac20c916))
+
 ## [0.5.2](https://github.com/Ez-Kits/sync/compare/sync-client-core-v0.5.1...sync-client-core-v0.5.2) (2027-01-01)
 
 
