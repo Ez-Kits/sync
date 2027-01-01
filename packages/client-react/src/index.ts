@@ -3,11 +3,11 @@ import type {
   CollectionConfigMap,
   CollectionNames,
   InferCheckpointMap,
-  CollectionPullState,
   PendingWrites,
   SyncClient,
 } from "@ez-kits/sync-client-core";
 import { createSyncClient, deepEqual } from "@ez-kits/sync-client-core";
+import { createScopedClients, summarizePullState } from "@ez-kits/sync-client-core/bindings";
 import {
   createContext,
   createElement,
@@ -22,7 +22,6 @@ import {
   type Context,
   type ReactNode,
 } from "react";
-import { createScopedClients } from "./scoped-clients.ts";
 import type {
   CreateScopedSyncClientReactOptions,
   CreateScopedSyncClientReactResult,
@@ -190,15 +189,7 @@ function createHooks<
       client.getPullState,
     );
     const collectionKey = collections?.join("\0");
-    return useMemo(() => {
-      const names = (collections ?? Object.keys(state)) as N[];
-      return summarizePullState(
-        Object.fromEntries(names.map((name) => [name, state[name]])) as Record<
-          N,
-          CollectionPullState
-        >,
-      );
-    }, [state, collectionKey]);
+    return useMemo(() => summarizePullState(state, collections), [state, collectionKey]);
   }
 
   return { useSyncClient, useLiveQuery, usePendingWrites, usePullState };
@@ -208,31 +199,6 @@ interface LiveQuerySnapshot<TResult> {
   data: TResult | undefined;
   error: Error | undefined;
   settledBy?: unknown;
-}
-
-/** The pull state of several collections at once (see `UsePullStateResult`). */
-function summarizePullState<N extends string>(
-  collections: Record<N, CollectionPullState>,
-): UsePullStateResult<N> {
-  const states = Object.values<CollectionPullState>(collections);
-  const answers = states.map((state) => state.hasRemoteData);
-  const totals = states.map((state) => state.progress.total);
-  return {
-    available: states.every((state) => state.available),
-    caughtUp: states.every((state) => state.caughtUp),
-    hasRemoteData: answers.includes(true)
-      ? true
-      : answers.every((answer) => answer === false)
-        ? false
-        : undefined,
-    progress: {
-      pulled: states.reduce((sum, state) => sum + state.progress.pulled, 0),
-      total: totals.every((total) => total !== undefined)
-        ? totals.reduce((sum, total) => sum + total!, 0)
-        : undefined,
-    },
-    collections,
-  };
 }
 
 /** A number that changes whenever an item of `deps` changes (compared with `Object.is`). */

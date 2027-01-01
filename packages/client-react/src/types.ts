@@ -3,11 +3,11 @@ import type {
   CollectionConfigMap,
   CollectionNames,
   InferCheckpointMap,
-  CollectionPullState,
   PendingWrites,
   SyncClient,
   SyncClientConfig,
 } from "@ez-kits/sync-client-core";
+import type { PullStateSummary, ScopedClientsOptions } from "@ez-kits/sync-client-core/bindings";
 import type { ComponentType, ReactNode } from "react";
 
 export interface CreateSyncClientReactResult<
@@ -44,15 +44,7 @@ export interface CreateScopedSyncClientReactOptions<
   C extends CollectionConfigMap,
   DB extends BaseDBAdapter<C, any, any>,
   TCheckpoint,
-> {
-  /**
-   * Build the whole client config of a scope: its own `DBStorage` (a storage `key` and a
-   * database name per scope) and its own sync adapter (e.g. a per-user path). Called once
-   * each time a scope is opened, never while the previous client of the same scope is still
-   * closing, so both never hold one database at once.
-   */
-  createConfig: (scope: string) => SyncClientConfig<C, DB, TCheckpoint>;
-}
+> extends ScopedClientsOptions<C, DB, TCheckpoint> {}
 
 export interface ScopedSyncClientProviderProps {
   /**
@@ -128,15 +120,6 @@ export interface UsePendingWritesResult<
   isPending: boolean;
 }
 
-export interface UsePullStateResult<TCollectionName extends string = string> {
-  /** Every collection's local data can be shown. */
-  available: boolean;
-  /** Every collection caught up. */
-  caughtUp: boolean;
-  /** `true` when any collection has remote data, `false` once all answered none. */
-  hasRemoteData: boolean | undefined;
-  /** Summed; `total` only once every collection has one. */
-  progress: { pulled: number; total: number | undefined };
-  /** Each collection's own state. */
-  collections: Record<TCollectionName, CollectionPullState>;
-}
+export interface UsePullStateResult<
+  TCollectionName extends string = string,
+> extends PullStateSummary<TCollectionName> {}

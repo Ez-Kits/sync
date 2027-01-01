@@ -1,0 +1,53 @@
+{
+  "name": "@ez-kits/sync-client-solid",
+  "version": "0.0.0",
+  "description": "Solid integration for EzSync with live queries",
+  "homepage": "https://github.com/Ez-Kits/sync/tree/main/packages/client-solid#readme",
+  "bugs": {
+    "url": "https://github.com/Ez-Kits/sync/issues"
+  },
+  "license": "MIT",
+  "author": "Ez Kits",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Ez-Kits/sync.git",
+    "directory": "packages/client-solid"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./dist/index.mjs",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "vp pack",
+    "dev": "vp pack --watch",
+    "test": "vp test",
+    "test:types": "vp test run --typecheck.only",
+    "test:coverage": "vp test run --coverage",
+    "check": "vp check",
+    "prepublishOnly": "vp run build && node ../../scripts/copy-package-files.mjs"
+  },
+  "dependencies": {
+    "@ez-kits/sync-client-core": "workspace:*"
+  },
+  "devDependencies": {
+    "@ez-kits/sync-client-storage-sqljs": "workspace:*",
+    "@solidjs/web": "catalog:",
+    "@types/node": "^25.5.0",
+    "@typescript/native-preview": "catalog:",
+    "jsdom": "catalog:",
+    "solid-js": "catalog:",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
+  },
+  "peerDependencies": {
+    "solid-js": "^2.0.0"
+  }
+}

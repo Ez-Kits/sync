@@ -1,6 +1,20 @@
-import type { BaseDBAdapter, CollectionConfigMap, SyncClient } from "@ez-kits/sync-client-core";
-import { createSyncClient } from "@ez-kits/sync-client-core";
-import type { CreateScopedSyncClientReactOptions } from "./types.ts";
+import type { CollectionConfigMap } from "../collection";
+import type { BaseDBAdapter } from "../db-adapter";
+import { createSyncClient, type SyncClient, type SyncClientConfig } from "../sync-client";
+
+export interface ScopedClientsOptions<
+  C extends CollectionConfigMap,
+  DB extends BaseDBAdapter<C, any, any>,
+  TCheckpoint,
+> {
+  /**
+   * Build the whole client config of a scope: its own `DBStorage` (a storage `key` and a
+   * database name per scope) and its own sync adapter (e.g. a per-user path). Called once
+   * each time a scope is opened, never while the previous client of the same scope is still
+   * closing, so both never hold one database at once.
+   */
+  createConfig: (scope: string) => SyncClientConfig<C, DB, TCheckpoint>;
+}
 
 interface Entry<T> {
   client: Promise<T>;
@@ -16,14 +30,14 @@ export interface ScopedClientLease<T> {
 
 /**
  * One client per scope, shared by every provider rendering that scope. A client is disposed
- * a tick after its last provider lets go, so a `StrictMode` remount reuses it; a scope opened
+ * a tick after its last provider lets go, so a remount reuses it; a scope opened
  * again waits for its previous client to finish closing.
  */
 export function createScopedClients<
   C extends CollectionConfigMap,
   DB extends BaseDBAdapter<C, any, any>,
   TCheckpoint,
->({ createConfig }: CreateScopedSyncClientReactOptions<C, DB, TCheckpoint>) {
+>({ createConfig }: ScopedClientsOptions<C, DB, TCheckpoint>) {
   type Client = SyncClient<C, DB, TCheckpoint>;
   const entries = new Map<string, Entry<Client>>();
   const closing = new Map<string, Promise<void>>();

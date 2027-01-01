@@ -10,7 +10,11 @@ catalog:
   "@cloudflare/workers-types": ^5.20261121.1
   "@electric-sql/pglite": ^0.3.16
   "@journeyapps/wa-sqlite": ^2.0.10
+  "@solidjs/vite-plugin": ^3.0.1
+  "@solidjs/web": ^2.0.6
   "@sqlite.org/sqlite-wasm": 3.54.1-build1
+  "@sveltejs/package": ^4.0.1
+  "@sveltejs/vite-plugin-svelte": ^7.4.0
   "@tauri-apps/api": ^2.11.1
   "@tauri-apps/cli": ^2.11.4
   "@testing-library/dom": ^10.4.2
@@ -21,6 +25,7 @@ catalog:
   "@types/react-dom": ^19.2.3
   "@types/sql.js": ^1.4.11
   "@typescript/native-preview": npm:typescript@^7.0.2
+  "@vitejs/plugin-vue": ^6.1.2
   better-sqlite3: ^13.2.0
   binaryen: 123.0.0
   "@vitest/coverage-istanbul": 5.0.5
@@ -34,11 +39,16 @@ catalog:
   react: ^19.2.5
   react-dom: ^19.2.5
   sql.js: ^1.14.1
+  solid-js: ^2.0.6
+  svelte: ^5.64.0
+  svelte-check: ^4.8.2
   typeorm: ^0.3.28
   typescript: ^7
   vite: npm:@voidzero-dev/vite-plus-core@1.4.0
   vite-plus: 1.4.0
   vitest: 5.0.5
+  vue: ^3.5.49
+  vue-tsc: ^3.4.5
   wrangler: ^4.166.0
 
 catalogMode: prefer
@@ -47,6 +57,8 @@ onlyBuiltDependencies:
   - workerd
 overrides:
   typescript: "catalog:"
+  # It uses an API that is new in TypeScript 7.1.
+  "@sveltejs/package>typescript": ^7.1.2
   vite@*: "catalog:"
   vitest@*: "catalog:"
 peerDependencyRules:
