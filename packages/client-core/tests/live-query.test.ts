@@ -201,6 +201,23 @@ test("a failure after stopping is not reported, even without onError", async () 
   await client.dispose();
 });
 
+test("a run that dispose cuts off delivers and reports nothing", async () => {
+  const { client } = setup();
+  const failing = manualQuery<string>();
+  const late = manualQuery<string>();
+  const onData = vi.fn();
+  const seen = await unhandledRejections(async () => {
+    client.liveQuery({ query: failing.query, onData });
+    client.liveQuery({ query: late.query, onData });
+    await tick();
+    await client.dispose();
+    failing.runs[0]!.reject(new Error("the database is closed"));
+    late.runs[0]!.resolve("late");
+  });
+  expect(seen).toEqual([]);
+  expect(onData).not.toHaveBeenCalled();
+});
+
 test("stopping inside onData ends the live query", async () => {
   const { client, change } = setup();
   const { query, runs } = manualQuery<number>();

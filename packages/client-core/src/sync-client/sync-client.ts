@@ -309,7 +309,8 @@ export class SyncClientImpl<
   liveQuery: LiveQueryFn<C, DB> = (options) => {
     const { collections, query, onData, onError, isEqual = deepEqual } = options;
     type TResult = Parameters<typeof onData>[0];
-    let stopped = false;
+    // `dispose` ends every live query too: a run that it cuts off must not report a failure.
+    const stopped = () => !this.liveQueries.has(rerun);
     let running = false;
     let runAgain = false;
     // Holds no result until there is one to compare with, also after a failed run: the first
@@ -333,13 +334,13 @@ export class SyncClientImpl<
         result = await query(this.dbAdapter.queryBuilder, this.dbAdapter.querySchema);
         changed = !last || !isEqual(last.result, result);
       } catch (error) {
-        if (stopped) return;
+        if (stopped()) return;
         last = undefined;
         if (onError) deliver(() => onError(error));
         else report(error);
         return;
       }
-      if (stopped || !changed) return;
+      if (stopped() || !changed) return;
       last = { result };
       deliver(() => onData(result));
     };
@@ -354,18 +355,17 @@ export class SyncClientImpl<
       do {
         runAgain = false;
         await runQuery();
-      } while (runAgain && !stopped);
+      } while (runAgain && !stopped());
       running = false;
     };
 
-    void rerun();
     this.liveQueries.add(rerun);
+    void rerun();
 
     const unsubscribe = collections
       ? this.changeBus.subscribe(collections, rerun)
       : this.changeBus.subscribe(rerun);
     return () => {
-      stopped = true;
       this.liveQueries.delete(rerun);
       unsubscribe();
     };
